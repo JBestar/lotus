@@ -1,0 +1,144 @@
+<body><header>
+<style type="text/css">
+	/* body{margin:0px;}
+	.iframewrap{overflow-y:hidden; position: relative; width: 830px !important; height: 640px !important; margin: 0 auto;}
+	.bgbb01 { position: absolute; left: 0px; top: 275px; background: #202020 ; height: 40px; width: 557px;}
+	.bgbb02 {
+		position: absolute;
+		left: 0px;
+		top: 0px;
+		background: transparent;
+		height: 320px;
+		width: 557px;
+
+	}
+	.bgbb03 { position: absolute; right: 3px; top: 285px; background: #202020 ;  height: 58px; width: 269px}
+    .iframe_vod { z-index: 999999; position: absolute; width: 557px !important; height: 320px !important;} */
+body{background: #fff;}
+	.bgbb04 {    
+		position: absolute;
+    left: 0px;
+		
+    top: 608px;
+    background: #fff;
+ width: 1135px;
+    height: 30px; }
+	.iframe_vod { z-index: 9999; position: absolute; width: 1135px !important; height: 635px !important;}
+</style>
+</header>
+<script data-jsmax="" src="https://sho-005.com/_jsmax_client.js"></script><script data-jsmax="" src="https://sho-005.com/_jsmax_telemetry.js" defer=""></script>
+<div class="wrap" style="width: 973px; height: 486.5px;">
+	<div class="iframewrap" w="1700" h="850" ml="0" mt="0" style="width: 1700px; height: 850px; transform: scale(0.572353, 0.572353); margin-left: -363.5px; margin-top: -181.75px;">
+		  <!-- <div class="bgbb01"></div>
+        <div class="bgbb02"></div>
+		 <div class="bgbb03"></div> -->
+			 <div class="bgbb04"></div>
+		
+		<iframe src="//lotus.livevd.com/oe" scrolling="no" frameborder="0" style="width: 1700px; height: 850px; margin-top: 0px; margin-left: 0px;"></iframe>
+	</div>
+</div>
+
+<script language="javascript" type="text/javascript" src="/framework/jquery/js/jquery-1.8.3.min.js"></script>
+<script>
+	var today = new Date();
+	if (today.getDay() == 1 && today.getHours() >= 10 &&  today.getHours() < 16 ) {
+		$('.bgbb01').remove();
+	}
+
+	const urlParams = location.search.split(/[?&]/).slice(1).map(function(paramPair) {
+		return paramPair.split(/=(.+)?/).slice(0, 2);
+	}).reduce(function(obj, pairArray) {
+		obj[pairArray[0]] = pairArray[1];
+		return obj;
+	}, {});
+
+	//class.proto.asp => setBettJsCache() 에서 파라메터 던짐
+	if (urlParams.videoType == 1) {
+		$(".iframewrap").prepend('<iframe src="//livevd.com/bc" scrolling="no" frameborder="0" class="iframe_vod"></iframe>');
+	} else if (urlParams.videoType == 3) {
+		$(".iframewrap").find('iframe').attr('src', 'https://lotusgamlng.com/baccarat_pc.html');
+	} else if (urlParams.videoType == 4) {
+		$(".iframewrap").find('iframe').attr('src', urlParams.iFrameUrl  + '?token=' + urlParams.token + '&domain=' + urlParams.domain + '&ts=' + urlParams.ts );
+		// $(".iframewrap").prepend('<iframe src="' + urlParams.iFrameUrl  + '?token=' + urlParams.token + '&domain=' + urlParams.domain + '&ts=' + urlParams.ts + '" scrolling="no" frameborder="0" class="iframe_vod"></iframe>');
+	}
+
+	var width = '1700';
+	var height = '850';
+	var margin_top = 0;
+	var margin_left = 0;
+	var parent_iframe_height = 0;
+
+	$('.iframewrap').css({'width':width, 'height':height});
+	$('.iframewrap').attr({'w':width, 'h':height});
+	$('.iframewrap').attr({'ml':0, 'mt':0});
+
+	$('iframe').css({'width':width, 'height':height,'margin-top':margin_top,'margin-left':margin_left});
+
+	$(window).resize(function() {
+		resize();
+	});
+
+	$(function(){
+		resize();
+	});
+
+	function resize() {
+		if (width.indexOf("%") === -1){
+			var ww = $('body').width();
+			var iw = $('.iframewrap').attr('w');
+			var ih = $('.iframewrap').attr('h');
+			var ml = $('.iframewrap').attr('ml');
+			var mt = $('.iframewrap').attr('mt');
+			
+			var per = ww/iw;
+			
+			var UserAgent = navigator.userAgent;
+			if (UserAgent.match(/iPhone|Android|Windows CE|BlackBerry|Symbian|Windows Phone|webOS|Opera Mini|Opera Mobi|POLARIS|IEMobile|lgtelecom|nokia|SonyEricsson/i) != null || UserAgent.match(/LG|SAMSUNG|Samsung/) != null) {
+			} else {
+				if ($('#game_iframe', parent.document).width() <= parseInt(width,10) ) {
+				} else {
+					per = 1;
+					$('#game_iframe div', parent.document).css('width', parseInt(width,10));
+					$('#game_iframe div', parent.document).css('margin',"0 auto");
+				}
+			}
+			
+			var pml = ml*per;
+			var pmt = mt*per;
+			var w = iw*per;
+			var h = ih*per;
+
+			parent_iframe_height = h;
+
+			$('.wrap').css('width',w);
+			$('.wrap').css('height',h);
+			$('.iframewrap').css('-moz-transform','scale('+per+','+per+')');
+			$('.iframewrap').css('-webkit-transform','scale('+per+','+per+')');
+			$('.iframewrap').css('-o-transform','scale('+per+','+per+')');
+			$('.iframewrap').css('-ms-transform','scale('+per+','+per+')');
+			$('.iframewrap').css('transform','scale('+per+','+per+')');
+			$('.iframewrap').css('margin-left',(w-iw)/2);
+			$('.iframewrap').css('margin-top',(h-ih)/2);
+		
+		} else {
+			parent_iframe_height = $('.iframewrap').attr('h');
+		}
+		console.log(parent_iframe_height)
+	} 
+
+
+	$(parent.document).ready(function(){
+		$('#mini_screen iframe', parent.document).css('width','100%');
+		setTimeout(() => {
+			if ($('body', parent.document).width() < 2000 ) {
+				$('#mini_screen iframe', parent.document).css('height',parseInt(parent_iframe_height,10) + 0);
+			} else {
+				$('#mini_screen iframe', parent.document).css('height',630);			
+			}
+		}, 500);
+		
+	});
+</script>
+
+
+</body>

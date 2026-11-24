@@ -1,8 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Threading;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LotusOddEven.App.Config;
+using LotusOddEven.App.Models;
 using LotusOddEven.App.Services;
 using LotusOddEven.App.Views;
 using LotusOddEven.Core.Models;
@@ -15,6 +19,8 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly BettingEngine _engine = new();
     private readonly WebViewBridgeService _bridge;
+    private readonly WebViewAutomationService _automation;
+    private readonly BotStateMachineService _stateMachine;
     private readonly AlgorithmCatalogService _catalog = new();
     private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _elapsedTimer;
@@ -29,9 +35,15 @@ public partial class MainViewModel : ObservableObject
     private DateTime _sessionStarted = DateTime.Now;
     private int _beadCount;
 
-    public MainViewModel(WebViewBridgeService bridge)
+    public MainViewModel(WebViewBridgeService bridge, WebViewAutomationService automation)
     {
         _bridge = bridge;
+        _automation = automation;
+        _stateMachine = new BotStateMachineService(automation);
+        _stateMachine.Log += OnStateMachineLog;
+        _stateMachine.StateChanged += OnStateMachineStateChanged;
+        _stateMachine.CompletedOrStopped += OnStateMachineStopped;
+
         _allProfiles = _catalog.LoadOrCreateDefaults();
 
         AlgorithmOptions = new ObservableCollection<BettingAlgorithmKind>(
@@ -42,6 +54,8 @@ public partial class MainViewModel : ObservableObject
         Logs = new ObservableCollection<LogEntry>();
         SiteDomains = new ObservableCollection<string>
         {
+            "sho-005.com",
+            "mn102.com",
             "lotuscasino.com",
             "lotus-game.com",
             "localhost"
@@ -52,8 +66,8 @@ public partial class MainViewModel : ObservableObject
         SelectedProfile = ProfileOptions.FirstOrDefault(p => p.Name == "표준") ?? ProfileOptions.FirstOrDefault();
         LoadStepsFromSelectedProfile();
 
-        SiteDomain = SiteDomains[0];
-        AddressUrl = EnsureUrl(SiteDomain);
+        SiteDomain = "sho-005.com";
+        AddressUrl = WebViewAutomationService.NormalizeUrl(SiteDomain);
 
         // Always-on features (UI checkboxes locked on)
         IsStreakSettingEnabled = true;
@@ -74,8 +88,8 @@ public partial class MainViewModel : ObservableObject
         };
         _elapsedTimer.Start();
 
-        AddLog("프로그램 준비 완료. 도메인 선택 후 자동 시작 버튼을 누르세요.");
-        AddLog("시뮬레이션: Ctrl+Shift+S");
+        AddLog("프로그램 준비 완료. 수동 로그인 → 미니게임 → 로터스홀짝 진입 후 [시작]을 누르세요.");
+        AddLog("시작 시 베팅카트 보유금을 읽어 보유금액에 반영합니다. 시뮬레이션: Ctrl+Shift+S");
     }
 
     public ObservableCollection<BettingAlgorithmKind> AlgorithmOptions { get; }
@@ -124,12 +138,16 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private decimal _stopLoss = 100_000;
     [ObservableProperty] private decimal _totalWagered;
 
-    public void AttachWebView(WebView2 webView) => _bridge.Attach(webView);
+    public void AttachWebView(WebView2 webView)
+    {
+        _bridge.Attach(webView);
+        _automation.Attach(webView);
+    }
 
     partial void OnSiteDomainChanged(string value)
     {
         if (!string.IsNullOrWhiteSpace(value))
-            AddressUrl = EnsureUrl(value);
+            AddressUrl = WebViewAutomationService.NormalizeUrl(value);
     }
 
     partial void OnSelectedAlgorithmChanged(BettingAlgorithmKind value)
@@ -150,10 +168,10 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            var url = string.IsNullOrWhiteSpace(SiteDomain) ? AddressUrl : EnsureUrl(SiteDomain);
-            AddressUrl = url;
-            await _bridge.NavigateAsync(url);
-            AddLog($"사이트 이동: {url}");
+            var url = string.IsNullOrWhiteSpace(SiteDomain) ? AddressUrl : SiteDomain;
+            AddressUrl = WebViewAutomationService.NormalizeUrl(url);
+            await _automation.NavigateAsync(AddressUrl);
+            AddLog($"사이트 이동: {AddressUrl}");
         }
         catch (Exception ex)
         {
@@ -178,45 +196,157 @@ public partial class MainViewModel : ObservableObject
         _ = RefreshShoeOverlayAsync();
     }
 
+    /// <summary>Show Start when idle or paused.</summary>
+    public bool IsStartVisible => !IsBotRunning || IsPaused;
+
+    /// <summary>Show Pause only while actively running.</summary>
+    public bool IsPauseVisible => IsBotRunning && !IsPaused;
+
+    partial void OnIsBotRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsStartVisible));
+        OnPropertyChanged(nameof(IsPauseVisible));
+        StopBotCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsPausedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsStartVisible));
+        OnPropertyChanged(nameof(IsPauseVisible));
+    }
+
     [RelayCommand]
     private async Task StartBotAsync()
     {
+        // Paused → resume
+        if (IsBotRunning && IsPaused)
+        {
+            IsPaused = false;
+            AddLog("재개");
+            return;
+        }
+
+        if (_stateMachine.IsRunning)
+            return;
+
         IsPaused = false;
         IsBotRunning = true;
         ApplySettingsToEngine();
+        PhaseText = BotState.Running.ToString();
+        AddLog("자동 시작 — 보유금 동기화 + 게임 화면 크롭");
+
         try
         {
-            if (!string.IsNullOrWhiteSpace(SiteDomain))
-            {
-                AddressUrl = EnsureUrl(SiteDomain);
-                await _bridge.NavigateAsync(AddressUrl);
-            }
+            await SyncBalanceFromPageAsync();
         }
         catch (Exception ex)
         {
-            AddLog($"사이트 연결 실패: {ex.Message}");
+            AddLog($"보유금액 동기화 실패: {ex.Message}");
         }
 
-        _pollTimer.Start();
-        AddLog("자동 시작");
+        _stateMachine.Start();
+        // 인게임 자동 폴링/베팅은 다음 단계에서 연결
+        _pollTimer.Stop();
     }
 
     [RelayCommand]
     private void PauseBot()
     {
-        if (!IsBotRunning)
+        if (!IsBotRunning || IsPaused)
             return;
-        IsPaused = !IsPaused;
-        AddLog(IsPaused ? "일시정지" : "재개");
+        IsPaused = true;
+        AddLog("일시정지");
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStopBot))]
     private void StopBot()
     {
+        _stateMachine.Stop();
         IsBotRunning = false;
         IsPaused = false;
         _pollTimer.Stop();
+        PhaseText = BotState.Standby.ToString();
         AddLog("정지");
+    }
+
+    /// <summary>
+    /// Reads cart balance (#temp_cart strong.mb_point) into Balance.
+    /// </summary>
+    private async Task SyncBalanceFromPageAsync()
+    {
+        await _automation.EnsureCoreAsync();
+
+        var raw = await _automation.GetTextAsync(SiteSelectors.BalanceAmount);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            raw = await _automation.GetTextAsync(SiteSelectors.BalanceAmountFallback);
+            if (!string.IsNullOrWhiteSpace(raw))
+                AddLog($"카트 보유금 없음 → 헤더 mb_point 사용: '{raw}'");
+        }
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            AddLog("보유금 요소를 찾지 못했습니다. 로터스홀짝 페이지인지 확인하세요.");
+            return;
+        }
+
+        if (!TryParseMoney(raw, out var amount))
+        {
+            AddLog($"보유금 파싱 실패: '{raw}'");
+            return;
+        }
+
+        Balance = amount;
+        AddLog($"보유금액 동기화: {Balance:N0} (원문: '{raw}')");
+    }
+
+    private static bool TryParseMoney(string raw, out decimal amount)
+    {
+        amount = 0;
+        // keep digits and separators, drop currency text
+        var cleaned = Regex.Replace(raw, @"[^\d.,]", "");
+        cleaned = cleaned.Replace(",", "");
+        if (string.IsNullOrWhiteSpace(cleaned))
+            return false;
+        return decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out amount);
+    }
+
+    private bool CanStopBot() => IsBotRunning;
+
+    private void OnStateMachineLog(BotState state, string message)
+    {
+        var entry = new LogEntry
+        {
+            Time = DateTime.Now.ToString("HH:mm:ss"),
+            Level = state.ToString(),
+            Message = message
+        };
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            Logs.Insert(0, entry);
+            while (Logs.Count > 300)
+                Logs.RemoveAt(Logs.Count - 1);
+        });
+    }
+
+    private void OnStateMachineStateChanged(BotState state)
+    {
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            PhaseText = state.ToString();
+        });
+    }
+
+    private void OnStateMachineStopped()
+    {
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            IsBotRunning = false;
+            IsPaused = false;
+            _pollTimer.Stop();
+            PhaseText = BotState.Standby.ToString();
+            AddLog("상태머신 종료 → Standby");
+        });
     }
 
     [RelayCommand]
@@ -672,14 +802,6 @@ public partial class MainViewModel : ObservableObject
             card = null!;
             return false;
         }
-    }
-
-    private static string EnsureUrl(string domain)
-    {
-        var d = domain.Trim();
-        if (!d.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            d = "https://" + d;
-        return d;
     }
 
     private void AddLog(string message)

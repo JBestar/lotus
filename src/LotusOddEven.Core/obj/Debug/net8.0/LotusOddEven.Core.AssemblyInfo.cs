@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LotusOddEven.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d9d1b84d927797d9616a879517673f766118fd84")]
 [assembly: System.Reflection.AssemblyProductAttribute("LotusOddEven.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LotusOddEven.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

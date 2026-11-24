@@ -8,6 +8,7 @@
         Height="900" Width="1440"
         MinHeight="820" MinWidth="1280"
         WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
         WindowStyle="None"
         ResizeMode="CanResize"
         Background="#001529"
@@ -206,13 +207,24 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border Background="Transparent">
+            <Border x:Name="bd" Background="Transparent">
               <ContentPresenter />
             </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="bd" Property="Opacity" Value="0.35" />
+                <Setter Property="Cursor" Value="Arrow" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Opacity" Value="0.9" />
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
+
+    <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
     <Style x:Key="StatusCard" TargetType="Border">
       <Setter Property="Background" Value="#0A1F38" />
@@ -370,15 +382,20 @@
               </StackPanel>
             </Border>
 
-            <!-- Image-only control buttons (51x21) -->
-            <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,0,0">
-              <Button Style="{StaticResource ImageActionBtn}" Command="{Binding StartBotCommand}" ToolTip="자동 시작">
+            <!-- Start/Pause toggle + Stop (51x21). Initially Start+Stop(disabled). -->
+            <StackPanel Grid.Column="4" VerticalAlignment="Center">
+              <Button Style="{StaticResource ImageActionBtn}"
+                      Command="{Binding StartBotCommand}" ToolTip="시작"
+                      Visibility="{Binding IsStartVisible, Converter={StaticResource BoolToVis}}">
                 <Image Source="/Assets/Icons/btn_play.png" Width="51" Height="21" Stretch="Fill" />
               </Button>
-              <Button Style="{StaticResource ImageActionBtn}" Command="{Binding PauseBotCommand}" ToolTip="일시 정지">
+              <Button Style="{StaticResource ImageActionBtn}"
+                      Command="{Binding PauseBotCommand}" ToolTip="일시 정지"
+                      Visibility="{Binding IsPauseVisible, Converter={StaticResource BoolToVis}}">
                 <Image Source="/Assets/Icons/btn_pause.png" Width="51" Height="21" Stretch="Fill" />
               </Button>
-              <Button Style="{StaticResource ImageActionBtn}" Command="{Binding StopBotCommand}" ToolTip="정지">
+              <Button Style="{StaticResource ImageActionBtn}"
+                      Command="{Binding StopBotCommand}" ToolTip="정지">
                 <Image Source="/Assets/Icons/btn_stop.png" Width="51" Height="21" Stretch="Fill" />
               </Button>
             </StackPanel>

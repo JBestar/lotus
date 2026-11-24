@@ -10,3 +10,4 @@ E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.dll
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\refint\LotusOddEven.Core.dll
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.pdb
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\ref\LotusOddEven.Core.dll
+E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.sourcelink.json

@@ -15,7 +15,8 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         var bridge = new WebViewBridgeService(new DefaultGameDomSelectors());
-        var vm = new MainViewModel(bridge);
+        var automation = new WebViewAutomationService();
+        var vm = new MainViewModel(bridge, automation);
         DataContext = vm;
         vm.AttachWebView(GameWebView);
 
@@ -25,9 +26,13 @@ public partial class MainWindow : Window
         {
             try
             {
-                await bridge.EnsureCoreAsync();
-                if (!string.IsNullOrWhiteSpace(vm.AddressUrl))
-                    await bridge.NavigateAsync(vm.AddressUrl);
+                await automation.EnsureCoreAsync();
+                // Standby: load site so user can captcha → login → enter game before [자동 시작]
+                if (!string.IsNullOrWhiteSpace(vm.SiteDomain))
+                {
+                    await automation.NavigateAsync(vm.SiteDomain);
+                    vm.AddressUrl = WebViewAutomationService.NormalizeUrl(vm.SiteDomain);
+                }
             }
             catch (Exception ex)
             {

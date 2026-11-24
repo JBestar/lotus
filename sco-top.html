@@ -1,0 +1,1429 @@
+<body style="" class="sco-top">
+<span id="btnAdmin" style="display:none"></span> <a href="#top" class="top-up-arrow" style="opacity: 1;"> <img src="/html/shogun/images/quick_top-btn.png"></a>
+<div class="header-arr">
+  <div class="header">
+    <div class="header-tp">
+      <div class="header-tp-cont"> <a href="/main.asp" class="logo_top"><img src="/html/shogun/images/logo.png?2" alt=""></a>
+        <ul class="user-info">
+          <li><a href="info.asp"><span><img src="/Upload/icon/shogun/grade/202503181431027433867864103.PNG" align="absmiddle"></span> ekanrwi</a></li>
+		  <li><a href="memo.asp"><i class="fi fi-tr-envelopes"></i> 쪽지( <strong id="i_rank" name="i_rank">0</strong> )</a></li>	
+          <li><a href="cash_01.asp"><i class="fi fi-tr-wallet"></i> <span class="mb_point">50,000</span> 원</a></li>
+          <li><a class="PointChange" intmp="0" style="cursor: pointer;"><i class="fi fi-tr-circle-p"></i> <span class="mb_mileage">720</span> P [전환] </a></li>
+          <li style="padding: 0 10px;"><i class="fi fi-tr-club"></i> <span class="casino_point">0</span> 원
+            <button type="button" class="getCasinoPoint" onclick="javascript:getCasinoPoint();"> 새로고침 </button>
+            <button type="button" class="chageCasinoPoint" onclick="javascript:chageCasinoPoint();"> 머니전환 </button>
+          </li>
+        </ul>
+        <ul class="user-info01">
+          <li><a href="cash_01.asp"><i class="fi fi-tr-expense"></i> 입금</a></li>
+          <li><a href="cash_02.asp"><i class="fi fi-tr-investment"></i> 출금</a></li>
+          <li><a href="customer.asp"><i class="fi fi-tr-customer-service"></i> 고객센터</a></li>
+          <li><a href="event.asp"><i class="fi fi-tr-gift-box-benefits"></i> 이벤트</a></li>
+          <li><a href="notice.asp"><i class="fi fi-tr-bell-ring"></i> 공지사항</a></li>
+          <li><a href="logout.asp" class="logout"><i class="fi fi-tr-sign-out-alt"></i> 로그아웃</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="header-bt">
+      <div class="noticeText"><i class="fi fi-tr-megaphone-sound-waves"></i>
+        <marquee direction="left">
+        <font color="#fe1100">☞평생도메인 안내 [쇼군주소.com] ☜</font>&nbsp;&nbsp;&nbsp;</marquee>
+      </div>
+    </div>
+    <div class="hader_top_arr">
+      <div class="w1160">
+        <div id="popup-zone"> </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="leftmenu">
+	  <div class="leftTitle">GAME LIST</div>
+  <div class="main_navigation">
+    <ul>
+      <li> <a href="swix.asp?mode=casino_lobby" title="라이브카지노"> <i class="fi fi-tr-roulette"></i> 라이브카지노 </a> </li>
+      <li><a href="swix.asp?mode=slot_lobby" title="슬롯게임"> <i class="fi fi-tr-slot-machine"></i> 슬롯게임 </a></li>
+      <li><a href="realtimebet.asp"><i class="fi fi-tr-console-controller"></i> 미니게임</a></li>
+      <li><a href="game_list.asp?bt_type=5"><i class="fi fi-tr-court-sport"></i> 국내형스포츠</a></li>
+      <li><a href="/swix.asp?mode=sports_lobby"><i class="fi fi-tr-basketball-hoop"></i> 해외형스포츠</a></li>
+    </ul>
+  </div>
+  <div class="leftTitle">INFORMATION</div>
+  <div class="main_navigation">
+    <ul>
+      <li><a href="betting_01.asp"><i class="fi fi-tr-features"></i> 베팅내역</a></li>
+      <li><a href="result.asp"><i class="fi fi-tr-ranking-podium"></i> 경기결과</a></li>
+      <li><a href="coupon.asp"><i class="fi fi-tr-ticket-alt"></i> 쿠폰</a></li>
+      <!--li><a href="attendance2.asp"><i class="fi fi-tr-calendar-star"></i> 출석부</a></li-->
+      <li><a href="event.asp"><i class="fi fi-tr-gift-box-benefits"></i> 이벤트</a></li>
+      <li><a href="notice.asp"><i class="fi fi-tr-bell-ring"></i> 공지사항</a></li>
+    </ul>
+  </div>
+  <div class="leftTitle">MY ACCOUNT</div>
+  <div class="main_navigation">
+    <ul>
+      <li><a href="cash_01.asp"><i class="fi fi-tr-expense"></i> 입금</a></li>
+      <li><a href="cash_02.asp"><i class="fi fi-tr-investment"></i> 출금</a></li>
+      <li><a href="memo.asp"><i class="fi fi-tr-envelopes"></i> 쪽지</a></li>
+      <li><a href="javascript:void(0)" class="PointChange" intmp="0" style="cursor: pointer;"><i class="fi fi-tr-money-transfer-coin-arrow"></i> 머니전환</a></li>
+      <li><a href="customer.asp"><i class="fi fi-tr-customer-service"></i> 고객센터</a></li>
+      <li><a href="info_edit.asp"><i class="fi fi-tr-membership"></i> 회원정보</a></li>
+    </ul>
+  </div>
+</div>
+<div id="rightmenu">
+  <div class="banner-ararar"> 
+    
+    
+    
+     </div>
+</div>
+<div class="sub_content_arr_bg">
+
+
+<style type="text/css">
+.float_left {
+    float: left;
+}
+.float_right {
+    float: right;
+}
+
+	.btn_zone01, .btn_zone02 {  float: left; width: 50%; padding:0 1%; box-sizing: border-box; }
+	.btn_zone04, .btn_zone05 {  float: left; width: 50%; padding:0 1%; box-sizing: border-box;}
+	
+
+</style>
+
+<div class="sub_content_arr ">
+  <div class=""> 
+    <!-- 컨텐츠 영역 시작 -->
+    <form name="frm" id="frm" action="/game_list.asp" method="post">
+      <input type="hidden" name="mode" id="mode">
+      <input type="hidden" name="bt_type" id="bt_type" value="71">
+      <input type="hidden" name="fixScroll" id="fixScroll" value="0">
+      <input type="hidden" name="bt_title" id="bt_title">
+      <input type="hidden" name="bt_kind" id="bt_kind">
+      <!-- 스크립트용 -->
+      <input type="hidden" class="bett_config" id="menuName" value="로터스홀짝">
+      <input type="hidden" class="bett_config" id="menuStatus" value="1">
+      <input type="hidden" class="bett_config" id="minMoney" value="5000">
+      <input type="hidden" class="bett_config" id="maxMoney" value="2000000">
+      <input type="hidden" class="bett_config" id="minCount" value="1">
+      <input type="hidden" class="bett_config" id="maxCount" value="1">
+      <input type="hidden" class="bett_config" id="maxPrizeMoney" value="10000000">
+      <input type="hidden" class="bett_config" id="bunchCount" value="1">
+      <input type="hidden" class="bett_config" id="bunchMoney" value="2000000">
+      <input type="hidden" class="bett_config" id="bunchMoney1" value="0">
+      <input type="hidden" class="bett_config" id="bunchMoney2" value="0">
+      <input type="hidden" class="bett_config" id="bunchMoney3" value="0">
+      <input type="hidden" class="bett_config" id="closeTime" value="15">
+      <input type="hidden" class="" id="maxDivd" value="0">
+      <input type="hidden" class="" id="singleDivd" value="0">
+      
+      <!-- 스크립트용 -->
+      
+      <div class="subTitle_game6">
+        <h2>로터스홀짝 <small>lotus odd</small></h2>
+      </div>
+      <style type="text/css">
+.gamezone-menu {  margin: 10px auto;}
+.gamezone-menu:after {content:""; display:block; clear:both;}	
+.gamezone-menu li { float: left; margin: 1px; text-align: center;}	
+	.gamezone-menu li a { display: block; text-align: center; margin: 0 auto; width: auto; padding: 0 20px; margin: 1px;}	
+</style>
+<ul class="gamezone-menu result_menu">
+	<li class="icm902"><a href="/game_list.asp?bt_type=902">EVO바카라1</a></li><li class="icm905"><a href="/game_list.asp?bt_type=905">EVO파워볼1</a></li><li class="icm908"><a href="/game_list.asp?bt_type=908">EVO사다리1</a></li><li class="icm71"><a href="/game_list.asp?bt_type=71">로터스홀짝</a></li><li class="icm83"><a href="/game_list.asp?bt_type=83">로터스바카라</a></li><li class="icm202"><a href="/game_list.asp?bt_type=202">토큰바카라</a></li><li class="icm205"><a href="/game_list.asp?bt_type=205">토큰하이로우5</a></li><li class="icm201"><a href="/game_list.asp?bt_type=201">토큰하이로우</a></li><li class="icm13"><a href="/game_list.asp?bt_type=13">가상축구</a></li>
+</ul>
+      
+      <div id="game_iframe">
+        <div class="mini_screen" id="mini_screen">
+          <iframe name="mainFrame" scrolling="no" frameborder="0" src="html/common/minigame/type2_web1_lotusgm_odd.html?20261125015103&amp;videoType=2&amp;iFrameUrl=" style="width: 100%; height: 486px;"></iframe>
+        </div>
+      </div>
+      <div class="game_zone_arr">
+        <div class="game_zone">
+          <div class="betting_lock" style="display: none;">
+            <p></p>
+            <i class="fa fa-lock" aria-hidden="true"></i></div>
+          <div class="game_time">
+            <h4>제<span id="round">116</span>회차</h4>
+            <em>구매남은시간</em>
+            <p id="countdown">00:06</p>
+            <p id="game_end_time" ctime="2026-11-25 01:56:00"><span>추첨마감 : 04.24</span> 13:00</p>
+          </div>
+          <div class="btn-zone-arr">
+            <div class="btn_zone03">
+              <div class="gsub-title"> <i class="fa fa-chevron-circle-down m-r-5 text-primary"></i> <span> <font color="#ffff66"> 카드합</font> 홀/짝 </span> </div>
+              <a class="float_left betting" id="w_19975242" flag="Y" name="116회차 &lt;font&gt;홀&lt;/font&gt;" bt_kind="w01">
+              <center class="blue-bg">
+                <span id="team_name" class="text-blue">116회차 <font>홀</font></span> <span class="divd">1.94</span>
+              </center>
+              </a> <a class="float_right betting" id="l_19975242" flag="Y" name="&lt;font&gt;짝&lt;/font&gt; 116 회차" bt_kind="l01">
+              <center class="red-bg">
+                <span id="team_name" class="text-red"><font>짝</font> 116 회차</span> <span class="divd">1.94</span>
+              </center>
+              </a>
+              <div class="clear"></div>
+            </div>
+            <div class="btn_zone01">
+              <div class="gsub-title"> <i class="fa fa-chevron-circle-down m-r-5 text-primary"></i> <span> <font color="#ffff66"> 히든카드</font> 레드 / 블랙 </span> </div>
+              <a class="float_left betting" id="w_19975246" flag="Y" name="116회차 히든&lt;font color=#FF0000&gt;레드&lt;/font&gt;" bt_kind="w01">
+              <center class="blue-bg">
+                <span id="team_name" class="text-red">116회차 히든<font color="#FF0000">레드</font></span> <span class="divd">1.94</span>
+              </center>
+              </a> <a class="float_right betting" id="l_19975246" flag="Y" name="116회차 히든&lt;font color=#4374D9&gt;블랙&lt;/font&gt;" bt_kind="l01">
+              <center class="red-bg">
+                <span id="team_name" class="text-blue">116회차 히든<font color="#4374D9">블랙</font></span> <span class="divd">1.94</span>
+              </center>
+              </a>
+              <div class="clear"> </div>
+            </div>
+            <div class="btn_zone02">
+              <div class="gsub-title"> <i class="fa fa-chevron-circle-down m-r-5 text-primary"></i> <span> <font color="#ffff66"> 히든카드</font> 언더 / 오버 (<font class="dddv" color="#0099ff">5.5</font>) </span> </div>
+              <a class="float_left betting" id="l_19975243" flag="Y" name="116회차 히든&lt;font color=#FF00DD&gt;언더&lt;/font&gt;&lt;img src='/html/shogun/images/UNDER.gif?5' /&gt;" bt_kind="l01">
+              <center class="blue-bg">
+                <span id="team_name" class="text-blue">116회차 히든<font color="#FF00DD">언더</font><img src="/html/shogun/images/UNDER.gif?5"></span> <span class="divd">1.94</span>
+              </center>
+              </a>
+				<a class="float_right betting" id="w_19975243" flag="Y" name="&lt;img src='/html/shogun/images/OVER.gif?5' /&gt;116회차 히든&lt;font color=#FF00DD&gt;오버&lt;/font&gt;" bt_kind="w01">
+              <center class="red-bg">
+                <span id="team_name" class="text-red"><img src="/html/shogun/images/OVER.gif?5">116회차 히든<font color="#FF00DD">오버</font></span> <span class="divd">1.94</span>
+              </center>
+              </a>
+              <div class="clear"> </div>
+            </div>
+			  
+			            <div class="btn_zone04">
+              <div class="gsub-title"> <i class="fa fa-chevron-circle-down m-r-5 text-primary"></i> <span> <font color="#ffff66"> 스페이드/다이아</font></span> </div>
+              <a class="float_left betting" id="w_19975244" flag="Y" name="116회차&lt;font color=#FF007F&gt;스페이드&lt;/font&gt;" bt_kind="w01">
+              <center class="blue-bg">
+                <span id="team_name" class="text-blue">116회차<font color="#FF007F">스페이드</font></span> <span class="divd">3.80</span>
+              </center>
+              </a> <a class="float_right betting" id="l_19975244" flag="Y" name="116회차&lt;font color=#FF007F&gt;다이아&lt;/font&gt;" bt_kind="l01">
+              <center class="red-bg">
+                <span id="team_name" class="text-red">116회차<font color="#FF007F">다이아</font></span> <span class="divd">3.80</span>
+              </center>
+              </a>
+              <div class="clear"> </div>
+            </div>  
+			  
+			  
+			            <div class="btn_zone05">
+              <div class="gsub-title"> <i class="fa fa-chevron-circle-down m-r-5 text-primary"></i> <span> <font color="#ffff66"> 하트/클로버</font></span> </div>
+              <a class="float_left betting" id="w_19975245" flag="Y" name="116회차&lt;font color=#FF007F&gt;하트&lt;/font&gt;" bt_kind="w01">
+              <center class="blue-bg">
+                <span id="team_name" class="text-red">116회차<font color="#FF007F">하트</font></span> <span class="divd">3.80</span>
+              </center>
+              </a> <a class="float_right betting" id="l_19975245" flag="Y" name="116회차&lt;font color=#FF007F&gt;클로버&lt;/font&gt;" bt_kind="l01">
+              <center class="red-bg">
+                <span id="team_name" class="text-blue">116회차<font color="#FF007F">클로버</font></span> <span class="divd">3.80</span>
+              </center>
+              </a>
+              <div class="clear"> </div>
+            </div>  
+   
+           
+          </div>
+          <div class="clear"> </div>
+        </div>
+        <style type="text/css">
+/*카트*/
+#rightmenu2 {
+    z-index: 999;
+    position: fixed;
+    top: 140px;
+    right: 13px;
+    width: 280px;
+    height: 100%;
+    overflow: hidden;
+    overflow-y: overlay;
+    overflow-x: hidden;
+    height: calc( 100% - 150px );
+}
+.cart-content {
+    overflow: hidden;
+    position: relative;
+    border: 1px solid #444;
+    background: #222;
+    margin-bottom: 5px;
+}
+.cart-content h4 {
+    margin-top: 0px!important;
+    margin-bottom: 0!important;
+    margin-left: 0px;
+    color: #ffd400;
+    font-size: 20px;
+    font-weight: bold;
+    text-shadow: 0 0 1px rgba(0,0,0,0.61);
+    height: 50px;
+    line-height: 50px;
+    padding-left: 10px;
+    border-bottom: 1px solid #ffd400;
+}
+.cart-content h4 i {
+    font-size: 21px;
+    vertical-align: middle;
+}
+.cont_middle {
+    padding: 0px 0;
+    margin: 10px;
+    margin-bottom: 5px;
+}
+.cont_middle:after {
+    content: "";
+    display: block;
+    clear: both;
+}
+.cont_middle ul li input {
+    padding: 1px 10px;
+    line-height: 20px !important;
+    height: 20px !important;
+    vertical-align: middle;
+    margin-top: 3px;
+    font-size: 14px;
+}
+.cont_middle ul {
+    margin: 0;
+}
+.cont_middle ul li {
+    color: #fff;
+    font-size: 14px;
+    position: relative;
+    height: 30px;
+    line-height: 30px;
+    padding: 0 20px;
+}
+.cont_middle ul li:after {
+    content: "";
+    display: block;
+    clear: both;
+}
+.cont_middle ul li:first-child {
+    border-top: none;
+}
+.cont_middle li input {
+    float: right
+}
+.cont_middle span {
+    font-weight: bold;
+    font-size: 14px !important;
+    color: #fff;
+}
+#divd {
+    background: none !important;
+    box-shadow: none !important;
+    font-weight: bold;
+    float: right;
+    color: #FF0000;
+}
+.max-price {
+    padding: 10px;
+}
+.max-price li {
+    padding: 5px;
+    font-weight: bold;
+}
+#price {
+    box-shadow: none;
+    color: #fff;
+    float: right;
+    background: #000;
+    color: #FF0000;
+    text-align: right;
+    border: 2px solid #4444;
+}
+#temp_cart #eprice {
+    background: none;
+    border: 0;
+	float: right
+}
+.betting_btn_zone {
+    text-align: center;
+}
+.betting_btn_zone img {
+    -webkit-box-shadow: 0px 5px 5px 0px rgba(0,0,0,0.74);
+    -moz-box-shadow: 0px 5px 5px 0px rgba(0,0,0,0.74);
+    box-shadow: 0px 5px 5px 0px rgba(0,0,0,0.74);
+}
+.betting_btn_zone a:hover {
+    opacity: 0.8;
+}
+.control-box {
+    display: block;
+    position: absolute;
+    top: 15px;
+    right: 5px;
+}
+.control-box ul {
+    display: block;
+    padding-bottom: 10px;
+}
+.control-box li {
+    display: block;
+    height: 30px;
+    vertical-align: middle;
+    float: right;
+    color: #000;
+    margin-right: 5px;
+    letter-spacing: -1px;
+    color: #222;
+}
+.control-box li label {
+    color: #fff;
+}
+*+ html .control-box li {
+    display: inline;
+}
+.control-box li input {
+    position: relative;
+    top: 0px;
+    margin: 0 4px 0 0;
+    vertical-align: middle;
+    width: 15px;
+    height: 15px;
+}
+.c-delete {
+    margin: 6px 0;
+}
+.bt-middle {
+    padding-bottom: 4px;
+}
+.bt-middle p span {
+    display: inline-block;
+    width: 100px;
+}
+.bt-content {
+    padding: 0px 0px 0 0;
+    margin: 10px;
+}
+.bt-content p {
+    padding: 2px 0;
+    margin: 0;
+}
+.bet-info-txt {
+    line-height: 45px;
+    font-weight: bold;
+    text-align: center;
+}
+.bt-list {
+    position: relative;
+    display: block;
+    padding: 3px;
+    margin-bottom: 3px;
+    border: 1px solid #444;
+    background-color: #000;
+}
+#home_name {
+    margin-bottom: 5px;
+    margin-top: 3px;
+}
+.bt-list p {
+    color: #fff;
+    width: 120px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    letter-spacing: -1px;
+    margin-top: -2px;
+}
+.bt-list .win {
+    color: #ffd400;
+    font-weight: bold;
+}
+.bt-list .date {
+    position: absolute;
+    right: 5px;
+    top: 15px;
+    font-size: 12px;
+    color: #ffd400;
+}
+.bt-list .date img {
+    position: relative;
+    top: 2px;
+}
+.bt-bottom p strong {
+
+    color: #0C67DB;
+}
+.bt-bottom p strong.gray {
+    color: #555;
+}
+.btn_price_zone {
+    text-align: center;
+    text-align: center;
+    clear: both;
+    padding: 0 15px;
+}
+.btn_price_zone:after {
+    content: "";
+    display: block;
+    clear: both;
+}
+.btn_price_zone button {
+    height: 40px;
+    line-height: 40px;
+    float: left;
+    display: inline-block;
+    cursor: pointer;
+    width: 32.33%;
+    margin: 0.5%;
+    font-size: 14px;
+    font-weight: bold;
+    display: inline;
+    color: #fff;
+    background: #555;
+}
+.btn_price_zone button:hover {
+    color: #ffd400;
+}
+.btn_price_zone button:active {
+    box-shadow: inset 0px 3px 9px rgba(0, 0, 0, 0.5);
+}
+.pv-reset {
+    position: absolute;
+    left: 100px;
+    top: -30px;
+    background: none !important;
+    border: 0 !important;
+    color: #fff;
+    font-size: 16px;
+}
+#clock {
+    background: #555;
+    border-bottom: solid 1px #3a3d3d;
+    color: #fff;
+    height: 33px;
+    line-height: 33px;
+    text-shadow: 0 0 2px rgba(0,0,0,0.81);
+    font-size: 18px;
+    font-weight: bold;
+}
+#btnBett {
+    font-size: 22px;
+    display: block;
+    padding: 5px;
+    font-weight: 700;
+    border-radius: 0px;
+    transition: 0.2s;
+    width: auto !important;
+    color: #fff;
+    display: block;
+    height: 45px;
+    line-height: 45px;
+    font-weight: 900;
+    padding: 0;
+    margin: 5px 15px !important;
+    background: linear-gradient(to bottom,  rgba(255,0,0,1) 0%,rgba(143,2,34,1) 100%,rgba(109,0,25,1) 100%);
+
+    border: none;
+}
+#btnBett:hover {
+    filter: brightness(1.2)
+}
+#btnDel {
+    color: #fff;
+    background: linear-gradient(180deg, #b72323, #761717);
+    height: 35px;
+    line-height: 35px;
+    display: block;
+    text-align: center;
+    margin: 0 10px;
+    font-size: 14px;
+    font-weight: bold;
+}
+#btnDel i {
+    color: #ffcc00;
+    font-size: 20px;
+}
+#btnDel:hover {
+    opacity: 0.8;
+}
+.link_banner {
+    margin-top: 5px;
+}
+#date_time {
+    z-index: 1;
+    color: #6AD100;
+    text-shadow: 0 1px 0 #000;
+    z-index: 999999;
+    font-weight: bold;
+    display: block;
+    text-align: center;
+    font-size: 16px;
+}
+#date_time span {
+    color: #ccc;
+}
+.dark_radius {
+    border-radius: 5px;
+    background: #272e3e;
+    border: 1px solid #272e3e;
+}
+.cartbtn {
+    text-align: center;
+    padding: 10px 0;
+}
+.cartbtn a {
+    width: 40%;
+    display: inline-block;
+    padding: 0 5px;
+}
+.cartbtn a img {
+    vertical-align: -5px;
+    margin-right: 5px;
+}
+.bottom-price-info {
+    padding: 5px 15px;
+}
+.bottom-price-info li {
+    height: 30px;
+    line-height: 30px;
+    text-align: right;
+    font-size: 14px;
+    color: #fff;
+}
+.bottom-price-info li span {
+    float: left;
+}
+.bottom-price-info li strong {
+    color: #ddd;
+}
+.telegramArea {
+    margin-top: 5px;
+}
+#cart_list {
+    text-align: center;
+    height: 46px;
+    line-height: 46px;
+    color: #fff;
+    margin: 5px;
+    border: 1px solid #444;
+    font-weight: bold;
+    font-size: 15px;
+}
+#rightmenu {
+    display: none;
+}
+.cart-bt-snsbn img {
+    width: 100%;
+    margin-bottom: 5px;
+}	
+</style>
+
+<div id="rightmenu2">
+  <div class="cart-content">
+    <h4><i class="icofont icofont-database-add"></i> 베팅카트</h4>
+    
+    <!-- 카트 컨트롤 : MAX, 카트고정 -->
+    
+    <div id="cart_list"> </div>
+    <a id="btnDel" href="javascript:void(0);" style="cursor: pointer;">카트비우기 </a>
+    <div class="cont_middle">
+      <div id="temp_cart">
+        <ul>
+          <li><span> 보유금</span> <strong class="mb_point" style="float: right">50,000</strong> </li>
+          <li> <span> 합산배당</span> <em id="divd">0</em></li>
+          <li><span> 베팅금액 </span>
+            <input type="text" name="price" id="price" style="width: 80px; font-weight:bold; text-align: right; padding-right: 5px;" class="intro_1 money" value="0" placeholder="금액을 입력해 주세요.">
+          </li>
+          <li> <span>예상적중금</span> <em id="eprice">0</em></li>
+        </ul>
+      </div>
+    </div>
+    <div class="clear"></div>
+    <div class="btn_price_zone" style="cursor: pointer;">
+      <button type="button" pvalue="5000" class="">5천</button>
+      <button type="button" pvalue="10000" class="">1만</button>
+      <button type="button" pvalue="50000" class="">5만</button>
+      <button type="button" pvalue="100000" class="">10만</button>
+      <button type="button" pvalue="500000" class="">50만</button>
+      <button type="button" pvalue="1000000" class="">100만</button>
+      <button type="button" pvalue="reset" class="">비우기</button>
+      <button type="button" pvalue="half" class="">하프</button>
+      <button type="button" pvalue="max" class="">MAX</button>
+    </div>
+    <div class="betting_btn_zone "> <span id="btnBett" class="" style="cursor: pointer;">베팅하기</span> </div>
+    <ul class="bottom-price-info">
+      <li><span>최소베팅금</span> <strong class="font_11_333 money_view" id="min_money">5,000</strong> 원</li>
+      <li> <span> 최대베팅금</span> <strong id="max_price" class="money_view">2,000,000</strong> 원</li>
+      <li> <span> 최대당첨금</span> <strong id="max_eprice" class="money_view">10,000,000</strong> 원</li>
+    </ul>
+  </div>
+  <div class="cart-bt-snsbn"> 
+    
+    
+    
+     </div>
+</div>
+
+<!-- 카트 시작 -->
+        <div class="clear"> </div>
+      </div>
+      <div class="clear"> </div>
+      <div id="betting_list"><br>
+
+<div id="bett_lists">
+    <table width="100%" border="0" cellspacing="0" cellpadding="0" class="table_top_bg topth betting-list-body">
+        <thead>
+            <tr>
+                <th scope="col">베팅회차</th>
+                <th scope="col">베팅내역</th>
+                <th scope="col">적중유무</th>
+                <th scope="col">베팅시간</th>
+                <th scope="col">베팅금</th>
+                <th scope="col">적중금</th>
+                <th scope="col">취소 / 삭제</th>
+            </tr>
+        </thead>
+        
+    </table>
+    <br>
+</div>
+<table width="100%" align="center" cellpadding="2" cellspacing="3">
+    <tbody>
+        <tr>
+            <td width="95%" align="center"><!--  --> <div class="tf_pagination">
+              <ul>
+                <li><a id="pre-btn" href="javascript:void(0)"><i class="fa fa-chevron-left" aria-hidden="true"></i></a></li><li><a class="active">1</a></li>
+                <li><a id="next-btn" href="javascript:void(0)"><i class="fa fa-chevron-right" aria-hidden="true"></i></a></li>
+              </ul>
+            </div></td>
+            <td height="20"><input type="button" id="btnTotalDel" value="전체삭제" class="ui-button_red"></td>
+        </tr>
+    </tbody>
+</table>
+
+ 
+</div>
+    </form>
+  </div>
+  <div class="clear"></div>
+</div>
+<script type="text/javascript" language="JavaScript" src="/framework/js/lib.comm.js"></script> 
+<script type="text/javascript" language="JavaScript" src="/framework/js/lib.stringbuilder.js"></script> 
+<script type="text/javascript" language="JavaScript" src="/framework/js/lib.string.js"></script> 
+<script language="JavaScript" src="/toto-inc/help_popup.js"></script> 
+<script language="JavaScript" src="/html/shogun/js/game_bett.js?20240206-06"></script> 
+<script type="text/javascript">
+
+	$(document).ready(function() {
+		var data = [
+		{'ileague':'','bt_group_seq':'112','bt_league':'로터스 112회차','bt_type_name':'{game.bt_type_name}','bt_item_name':'로터스홀짝','bgcolor':'toggle_bgcolor1','bt_date':'11/25','bt_week':'수','bt_time':'01:52','seq':'19975152','setCheckFlag.win':'Y','setCheckFlag.tie':'N','setCheckFlag.lost':'Y','font_color':'{game.font_color}','home_name':'112회차 히든<font color=#FF0000>레드</font>','bt_win':'1.94','bt_tie':'VS','bt_lost':'1.94','away_name':'112회차 히든<font color=#4374D9>블랙</font>','bt_status':'<font color="#E1FF6A">베팅</font>','bt_memo':'RB'},{'ileague':'','bt_group_seq':'112','bt_league':'로터스 112회차','bt_type_name':'{game.bt_type_name}','bt_item_name':'로터스홀짝','bgcolor':'toggle_bgcolor2','bt_date':'11/25','bt_week':'수','bt_time':'01:52','seq':'19975148','setCheckFlag.win':'Y','setCheckFlag.tie':'N','setCheckFlag.lost':'Y','font_color':'{game.font_color}','home_name':'112회차 <font>홀</font>','bt_win':'1.94','bt_tie':'VS','bt_lost':'1.94','away_name':'<font>짝</font> 112 회차','bt_status':'<font color="#E1FF6A">베팅</font>','bt_memo':'OOE'},{'ileague':'','bt_group_seq':'112','bt_league':'로터스 112회차','bt_type_name':'{game.bt_type_name}','bt_item_name':'로터스홀짝','bgcolor':'toggle_bgcolor1','bt_date':'11/25','bt_week':'수','bt_time':'01:52','seq':'19975149','setCheckFlag.win':'Y','setCheckFlag.tie':'N','setCheckFlag.lost':'Y','font_color':'{game.font_color}','home_name':'<img src="/html/shogun/images/OVER.gif?5" />112회차 히든<font color=#FF00DD>오버</font>','bt_win':'1.94','bt_tie':'5.5','bt_lost':'1.94','away_name':'112회차 히든<font color=#FF00DD>언더</font><img src="/html/shogun/images/UNDER.gif?5" />','bt_status':'<font color="#E1FF6A">베팅</font>','bt_memo':'UO'},{'ileague':'','bt_group_seq':'112','bt_league':'로터스 112회차 히든무늬','bt_type_name':'{game.bt_type_name}','bt_item_name':'로터스홀짝','bgcolor':'toggle_bgcolor2','bt_date':'11/25','bt_week':'수','bt_time':'01:52','seq':'19975151','setCheckFlag.win':'Y','setCheckFlag.tie':'N','setCheckFlag.lost':'Y','font_color':'{game.font_color}','home_name':'112회차<font color=#FF007F>하트</font>','bt_win':'3.80','bt_tie':'1','bt_lost':'3.80','away_name':'112회차<font color=#FF007F>클로버</font>','bt_status':'<font color="#E1FF6A">베팅</font>','bt_memo':'HC'},{'ileague':'','bt_group_seq':'112','bt_league':'로터스 112회차 히든무늬','bt_type_name':'{game.bt_type_name}','bt_item_name':'로터스홀짝','bgcolor':'toggle_bgcolor1','bt_date':'11/25','bt_week':'수','bt_time':'01:52','seq':'19975150','setCheckFlag.win':'Y','setCheckFlag.tie':'N','setCheckFlag.lost':'Y','font_color':'{game.font_color}','home_name':'112회차<font color=#FF007F>스페이드</font>','bt_win':'3.80','bt_tie':'1','bt_lost':'3.80','away_name':'112회차<font color=#FF007F>다이아</font>','bt_status':'<font color="#E1FF6A">베팅</font>','bt_memo':'SD'},
+		];
+
+		if (data.length == 0) {						
+			//location.reload();			
+		}
+		else {
+			setCustom.betting(data);
+			$(".game_zone").delegate("a.unbetting", "click", function(e) {
+				e.preventDefault();
+				if (setCustom.timeover) {
+					alert("배팅 마감되었습니다.\n\n추첨 준비중입니다");
+					clearInterval(setCustom.timer);
+					cast_lots_time();
+				}
+			});
+			cast_lots_time();
+		}
+	});
+
+	setCustom.betting = function(data) {
+		this.btnEnabled();
+		betting_list(1);
+
+		$("#round").text(data[0].bt_group_seq);
+		if ( data[0].bt_fulltime !== undefined ) {
+			$("#game_end_time").attr('ctime', data[0].bt_fulltime);
+		}
+		
+		for (var i in data) {
+			if ( data[i].bt_group_seq != data[0].bt_group_seq) continue;
+			rs = data[i];
+
+		
+			if ( rs.bt_memo == "RB" ) {
+				$(".btn_zone01").find(".float_left").attr({"id":"w_" + rs.seq, "flag":rs["setCheckFlag.win"], "name":rs.home_name, "bt_kind":"w01"}).each(function(){
+						$(this).find("#team_name").html(rs.home_name);
+						$(this).find(".divd").text(rs.bt_win);
+					}
+				);
+
+				$(".btn_zone01").find(".float_right").attr({"id":"l_" + rs.seq, "flag":rs["setCheckFlag.lost"], "name":rs.away_name, "bt_kind":"l01"}).each(function(){
+						$(this).find("#team_name").html(rs.away_name);
+						$(this).find(".divd").text(rs.bt_lost);
+					}
+				);
+			}
+
+		
+			if ( rs.bt_memo == "UO" ) {
+				$(".btn_zone02").find(".float_right").attr({"id":"w_" + rs.seq, "flag":rs["setCheckFlag.win"], "name":rs.home_name, "bt_kind":"w01"}).each(function(){
+						$(this).find("#team_name").html(rs.home_name);
+						$(this).find(".divd").text(rs.bt_win);
+					}
+				);
+				
+				    $(".btn_zone02").find(".float_center").attr({"id":"t_" + rs.seq, "flag":rs["setCheckFlag.tie"], "name":"5.5", "bt_kind":"t01"}).each(function(){
+						$(this).find("#team_name").html("");
+						$(this).find(".divd").text(rs.bt_tie);
+					}
+				);
+				
+
+				$(".btn_zone02").find(".float_left").attr({"id":"l_" + rs.seq, "flag":rs["setCheckFlag.lost"], "name":rs.away_name, "bt_kind":"l01"}).each(function(){
+						$(this).find("#team_name").html(rs.away_name);
+						$(this).find(".divd").text(rs.bt_lost);
+					}
+				);
+			}
+
+	
+			if ( rs.bt_memo == "OOE" ) {
+				$(".btn_zone03").find(".float_left").attr({"id":"w_" + rs.seq, "flag":rs["setCheckFlag.win"], "name":rs.home_name, "bt_kind":"w01"}).each(function(){
+						$(this).find("#team_name").html(rs.home_name);
+						$(this).find(".divd").text(rs.bt_win);
+					}
+				);
+
+				$(".btn_zone03").find(".float_right").attr({"id":"l_" + rs.seq, "flag":rs["setCheckFlag.lost"], "name":rs.away_name, "bt_kind":"l01"}).each(function(){
+						$(this).find("#team_name").html(rs.away_name);
+						$(this).find(".divd").text(rs.bt_lost);
+					}
+				);
+			}			
+			
+			if ( rs.bt_memo == "SD" ) {
+				$(".btn_zone04").find(".float_left").attr({"id":"w_" + rs.seq, "flag":rs["setCheckFlag.win"], "name":rs.home_name, "bt_kind":"w01"}).each(function(){
+						$(this).find("#team_name").html(rs.home_name);
+						$(this).find(".divd").text(rs.bt_win);
+					}
+				);
+
+				$(".btn_zone04").find(".float_right").attr({"id":"l_" + rs.seq, "flag":rs["setCheckFlag.lost"], "name":rs.away_name, "bt_kind":"l01"}).each(function(){
+						$(this).find("#team_name").html(rs.away_name);
+						$(this).find(".divd").text(rs.bt_lost);
+					}
+				);
+			}			
+			
+			if ( rs.bt_memo == "HC" ) {
+				$(".btn_zone05").find(".float_left").attr({"id":"w_" + rs.seq, "flag":rs["setCheckFlag.win"], "name":rs.home_name, "bt_kind":"w01"}).each(function(){
+						$(this).find("#team_name").html(rs.home_name);
+						$(this).find(".divd").text(rs.bt_win);
+					}
+				);
+
+				$(".btn_zone05").find(".float_right").attr({"id":"l_" + rs.seq, "flag":rs["setCheckFlag.lost"], "name":rs.away_name, "bt_kind":"l01"}).each(function(){
+						$(this).find("#team_name").html(rs.away_name);
+						$(this).find(".divd").text(rs.bt_lost);
+					}
+				);
+			}			
+		}
+$(".divd").each(function(){
+ if($(this).html().trim() == "") {
+ $(this).parent().parent().parent().hide();
+ } else {
+ $(this).parent().parent().parent().show();
+ }
+});
+	}
+
+	</script> 
+
+<!-- 실제 레이아웃 --> 
+
+
+<style type="text/css">
+.footer {
+	background: #151515;
+	border-top:1px solid #333;
+	
+	padding:20px 10px;
+        margin: 0 302px 0 302px
+}
+.footer_logos {
+}
+.footer_logos ul {
+	display:flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+}
+.footer_logos ul li {
+	background:url('/html/shogun/images/footer_logos.png') no-repeat;
+	width:110px;
+	height:40px;
+	display:inline-block;
+	transition:0.1s;
+	margin:10px;
+}
+li.ft_logos_01 {
+	background-position:0px -160px !important;
+}
+li.ft_logos_02 {
+	background-position:-110px -160px !important;
+}
+.ft_logos_03 {
+	background-position:-220px -160px !important;
+}
+.ft_logos_04 {
+	background-position:-330px -160px !important;
+}
+.ft_logos_05 {
+	background-position:-440px -160px !important;
+}
+.ft_logos_06 {
+	background-position:-550px -160px !important;
+}
+.ft_logos_07 {
+	background-position:-660px -160px !important;
+}
+.ft_logos_08 {
+	background-position:-770px -160px !important;
+}
+.ft_logos_09 {
+	background-position:-880px -160px !important;
+}
+.ft_logos_10 {
+	background-position:-990px -160px !important;
+}
+.ft_logos_11 {
+	background-position:0px -200px !important;
+}
+.ft_logos_12 {
+	background-position:-110px -200px !important;
+}
+.ft_logos_13 {
+	background-position:-220px -200px !important;
+}
+.ft_logos_14 {
+	background-position:-330px -200px !important;
+}
+.ft_logos_15 {
+	background-position:-440px -200px !important;
+}
+.ft_logos_16 {
+	background-position:-550px -200px !important;
+}
+.ft_logos_17 {
+	background-position:-660px -200px !important;
+}
+.ft_logos_18 {
+	background-position:-770px -200px !important;
+}
+.ft_logos_19 {
+	background-position:-880px -200px !important;
+}
+.ft_logos_20 {
+	background-position:-990px -200px !important;
+}
+.ft_logos_21 {
+	background-position:0px -240px !important;
+}
+.ft_logos_22 {
+	background-position:-110px -240px !important;
+}
+.ft_logos_23 {
+	background-position:-220px -240px !important;
+}
+.ft_logos_24 {
+	background-position:-330px -240px !important;
+}
+.ft_logos_25 {
+	background-position:-440px -240px !important;
+}
+.ft_logos_26 {
+	background-position:-550px -240px !important;
+}
+.ft_logos_27 {
+	background-position:-660px -240px !important;
+}
+.ft_logos_28 {
+	background-position:-770px -240px !important;
+}
+.ft_logos_29 {
+	background-position:-880px -240px !important;
+}
+.ft_logos_30 {
+	background-position:-990px -240px !important;
+}
+.ft_logos_31 {
+	background-position:0px -280px !important;
+}
+.ft_logos_32 {
+	background-position:-110px -280px !important;
+}
+.ft_logos_33 {
+	background-position:-220px -280px !important;
+}
+.ft_logos_34 {
+	background-position:-330px -280px !important;
+}
+.ft_logos_01:hover {
+	background-position:0px 0px !important;
+}
+.ft_logos_02:hover {
+	background-position:-110px 0px !important;
+}
+.ft_logos_03:hover {
+	background-position:-220px 0px !important;
+}
+.ft_logos_04:hover {
+	background-position:-330px 0px !important;
+}
+.ft_logos_05:hover {
+	background-position:-440px 0px !important;
+}
+.ft_logos_06:hover {
+	background-position:-550px 0px !important;
+}
+.ft_logos_07:hover {
+	background-position:-660px 0px !important;
+}
+.ft_logos_08:hover {
+	background-position:-770px 0px !important;
+}
+.ft_logos_09:hover {
+	background-position:-880px 0px !important;
+}
+.ft_logos_10:hover {
+	background-position:-990px 0px !important;
+}
+.ft_logos_11:hover {
+	background-position:0px -40px !important;
+}
+.ft_logos_12:hover {
+	background-position:-110px -40px !important;
+}
+.ft_logos_13:hover {
+	background-position:-220px -40px !important;
+}
+.ft_logos_14:hover {
+	background-position:-330px -40px !important;
+}
+.ft_logos_15:hover {
+	background-position:-440px -40px !important;
+}
+.ft_logos_16:hover {
+	background-position:-550px -40px !important;
+}
+.ft_logos_17:hover {
+	background-position:-660px -40px !important;
+}
+.ft_logos_18:hover {
+	background-position:-770px -40px !important;
+}
+.ft_logos_19:hover {
+	background-position:-880px -40px !important;
+}
+.ft_logos_20:hover {
+	background-position:-990px -40px !important;
+}
+.ft_logos_21:hover {
+	background-position:0px -80px !important;
+}
+.ft_logos_22:hover {
+	background-position:-110px -80px !important;
+}
+.ft_logos_23:hover {
+	background-position:-220px -80px !important;
+}
+.ft_logos_24:hover {
+	background-position:-330px -80px !important;
+}
+.ft_logos_25:hover {
+	background-position:-440px -80px !important;
+}
+.ft_logos_26:hover {
+	background-position:-550px -80px !important;
+}
+.ft_logos_27:hover {
+	background-position:-660px -80px !important;
+}
+.ft_logos_28:hover {
+	background-position:-770px -80px !important;
+}
+.ft_logos_29:hover {
+	background-position:-880px -80px !important;
+}
+.ft_logos_30:hover {
+	background-position:-990px -80px !important;
+}
+.ft_logos_31:hover {
+	background-position:0px -120px !important;
+}
+.ft_logos_32:hover {
+	background-position:-110px -120px !important;
+}
+.ft_logos_33:hover {
+	background-position:-220px -120px !important;
+}
+.ft_logos_34:hover {
+	background-position:-330px -120px !important;
+}
+.copyright {
+	text-align:center;
+	padding:10px 0 0;
+	color:#999;
+}
+	.noti18 { display: block; margin: 20px auto; width: 100px;}
+</style>
+</div>
+<div class="clear"></div>
+<div class="footer only_pc">
+		<div class="footer_logos">
+			<ul>
+				<li class="ft_logos_01"></li>
+				<li class="ft_logos_02"></li>
+				<li class="ft_logos_03"></li>
+				<li class="ft_logos_04"></li>
+				<li class="ft_logos_05"></li>
+				<li class="ft_logos_06"></li>
+				<li class="ft_logos_07"></li>
+				<li class="ft_logos_08"></li>
+				<li class="ft_logos_09"></li>
+				<li class="ft_logos_10"></li>
+				<li class="ft_logos_11"></li>
+				<li class="ft_logos_12"></li>
+				<li class="ft_logos_13"></li>
+				<li class="ft_logos_14"></li>
+				<li class="ft_logos_15"></li>
+				<li class="ft_logos_16"></li>
+				<li class="ft_logos_17"></li>
+				<li class="ft_logos_18"></li>
+				<li class="ft_logos_19"></li>
+				<li class="ft_logos_20"></li>
+				<li class="ft_logos_21"></li>
+				<li class="ft_logos_22"></li>
+				<li class="ft_logos_23"></li>
+				<li class="ft_logos_24"></li>
+				<li class="ft_logos_25"></li>
+				<li class="ft_logos_26"></li>
+				<li class="ft_logos_27"></li>
+				<li class="ft_logos_28"></li>
+				<li class="ft_logos_29"></li>
+				<li class="ft_logos_30"></li>
+				<li class="ft_logos_31"></li>
+				<li class="ft_logos_32"></li>
+				<li class="ft_logos_33"></li>
+				<li class="ft_logos_34"></li>
+			</ul>
+		</div>
+	<img src="/html/shogun/images/noti18.png" class="noti18">
+		<div class="copyright">Copyright ⓒ 쇼군. All Rights Reserved.</div>
+	</div>
+
+
+
+
+<script language="javascript" type="text/javascript">
+<!--
+	// 스크롤 레이어.
+	var moving_stat = 1;		/// 메뉴의 스크롤을 로딩시 on/off설정 1=움직임 0은 멈춤
+	function moving_control() {
+		if(!moving_stat){
+			moving_stat = 1;
+		}
+		else{
+			moving_stat = 0;
+		}
+	}
+	$("#btnDel").click(function() {
+		if (confirm("카트를 비우시겠습니까?")) {
+			$(".bt-content").find(".btnBettDel").each(function() {
+				$(this).trigger("click");
+        Account('+', 0);
+        $("#price").val(0);
+			});
+		}
+	}).css("cursor", "pointer");
+	var scrollTimer;
+	
+$(window).scroll(function(){ //윈도우에 스크롤값이 변경될때마다
+	var $win = $(this);
+
+	if (moving_stat) {
+		__scrollTop = $win.scrollTop();
+
+		if (__scrollTop >= 160) {
+			$("#divMenu").stop().animate({"top": __scrollTop - 120}, 0);
+		} else {
+			$("#divMenu").stop().animate({"top":-0}, 0);
+		}
+	}
+});
+	
+$("p.message").click(function() {
+	location.href = "/memo.asp"
+}).css("cursor", "pointer");
+//-->
+</script> 
+<script language="JavaScript" type="text/javascript" src="/toto-inc/comm.js"></script> 
+<script language="javascript" type="text/javascript" src="/framework/js/jquery.comm.js"></script> 
+<script language="JavaScript" type="text/javascript" src="/framework/js/js_rolling.js"></script> 
+<script language="javascript" type="text/javascript" src="/framework/js/jquery.popup.js?1"></script> 
+<script language="Javascript" type="text/javascript" src="/framework/js/lib.audio.js"></script> 
+<script language="JavaScript" type="text/javascript" src="/framework/jQuery/gx/GX_packed.js"></script> 
+<script language="JavaScript" type="text/javascript" src="/framework/jQuery/gx/GX.extras_packed.js"></script>
+<script language="JavaScript" type="text/javascript" src="/html/common/js/top_swix.js?2024-12-19"></script> 
+<script language="JavaScript" type="text/javascript" src="/html/common/js/LiveChat.js"></script>
+<script language="JavaScript" type="text/javascript" src="/html/common/js/widget.js"></script>
+<script type="text/javascript" src="/html/shogun/js/jquery.simplyscroll.js"></script> 
+<script type="text/javascript" src="/html/shogun/js/jquery.newsTicker.js"></script> 
+<script type="text/javascript">
+<!--
+	parent.document.title='쇼군';
+
+	junTime(); // toto-inc/comm.js
+
+	var msg_count = 0;
+	var oWin;
+	var wid;
+	var hei;
+	var TimerID;
+	var intFlag = 0; // 음성을 한번만 나오게 하기 위한 변수
+
+	var wmplayer = new audio();
+	wmplayer.classid = "CLSID:6BF52A52-394A-11d3-B153-00C04F79FAA6";
+	wmplayer.setup();
+
+
+
+	$(document).ready(function() {
+		//class.main.asp에 있는걸 main.asp외 다른 페이지에서 가져오기위해 ajax로 처리한다.
+		if ($('.main_json').length > 0 ) {
+			$.get('/json/main.asp', function(res) {
+				for (key in res) {
+					_res = res[key];
+					if ($('.'+key).length > 0 ) {
+						if (typeof(_res) == 'object') {
+							for (key2 in _res) {
+								$('.'+key2).text(_res[key2]);
+							}
+						} else {
+						}
+					}
+				}
+			}, 'json');
+		}
+
+		/*
+		var shopping = new js_rolling('hot_news');
+		shopping.set_direction(4);
+		if ($.browser.msie) {
+			shopping.move_gap = 1;	//움직이는 픽셀단위
+			shopping.time_dealy = 12; //움직이는 타임딜레이
+		} else {
+			shopping.move_gap = 1;	//움직이는 픽셀단위
+			shopping.time_dealy = 15; //움직이는 타임딜레이
+		}
+		shopping.time_dealy_pause = 3000;//하나의 대상이 새로 시작할 때 멈추는 시간, 0 이면 적용 안함
+		shopping.start();
+
+		*/
+		oWin = $(window);
+		wid = 260;
+		hei = 130;
+
+		initializeLiveChat();
+		getPostNotice("Y");
+		setInterval(function() {
+			getPostNotice("N");
+		}, 7000);
+	});
+
+
+
+
+	function getPostNotice(pageLoad) {
+		$.ajax({
+			type : 'GET',
+			url : '/include/post_notice.asp',
+			async:true,
+			timeout : 600,
+			data : {"pageLoad":pageLoad},
+			success : function(xml){
+				if (xml != "") {
+					switch (xml) {
+						case "-1" : location.href = "/parking.asp"; break;
+						case "0" : location.href = "/logout.asp?logonFlag=0"; alert("잘못된 접근입니다.\n\n회원만 이용하실 수 있습니다."); break;
+						case "1" : location.href = "/logout.asp?logonFlag=1"; alert("다른곳에서 로그인 하여 현재 PC는 자동로그아웃 처리 되었습니다."); break;
+						case "2" : location.href = "/logout.asp?logonFlag=2"; alert("오랫동안 사용하지 않으셔서 자동로그아웃 처리 되었습니다."); break;
+						case "3" : location.href = "/logout.asp?logonFlag=3"; alert("로그아웃되었습니다.  다시 접속 해주세요."); break;
+						default : post_notice(xml); break;
+					}
+				}
+			}
+		});
+	}
+
+
+	function post_notice(xml) {
+		if ($("#alert_container").length == 0) {
+			$("body").append(
+				$("<div></div>").attr("id", "alert_container")
+			);
+		}
+
+		if ($("#alert").length == 0) {
+
+			$("#alert_container").append(
+
+
+				$("<div id='alert'></div>").attr("class", "alert alert-dismissible alert-danger")
+				.move("0px", "0px", [700, 'Bounce'])
+				.mouseover(function() {
+					clearTimeout(TimerID);
+				})
+				/*
+
+				$("<div></div>").css({
+					"top":+(hei+3) +"px",
+					"left":"0px",
+					"width":wid+"px",
+					"height":hei+"px",
+					"position":"absolute",
+					"z-index":"1000",
+					"backgroundColor":"#000000",
+					"border":"1px solid #FFFFFF",
+					"overflow":"hidden"
+				}).attr("id", "alert")
+				.move("0px", "0px", [700, 'Bounce'])
+
+				.mouseover(function() {
+					clearTimeout(TimerID);
+				})
+
+				*/
+			);
+
+
+		}
+		else { // 기존에 내용은 삭제한다.
+			$("#alert").html("");
+			msg_count = 0; // 메시지 카운터 초기화
+		}
+
+		var rs = xml.split("vbCrLf");
+		var post_url;
+		for (var i=0; i<rs.length; i++) {
+			if (rs[i] != "" && $("#alert").find('input[sound_code="'+rs[i].fields("sound_code")+'"]').length == 0) {
+				post_url = rs[i].fields("post_url");
+				if (typeof post_url == "undefined") {
+					$("#alert_container").remove();
+					continue;
+				}
+				$("#alert").append(
+					"<div id='al_"+rs[i].fields("seq")+"' style='padding:5px 5px 2px 10px;'>"
+					+ "<b>" + rs[i].fields("post_msg") + "</b><br>"
+					+ rs[i].fields("post_date") + "&nbsp; "
+					+ "<input type='button' value='확인' class='bg_input' sound_code='"+rs[i].fields("sound_code")+"' seq='"+ rs[i].fields("seq") +"' post_url='"+ post_url +"' >"
+
+					+ "</div>"
+				);
+
+				// 가장 상위의 음성만 들려준다.
+				if (intFlag == 0) {
+					var mp3 = rs[i].fields("sound_code");
+					if(parseInt(mp3[0]) > 1) mp3 = "1"+mp3.substring(1,3);
+					wmplayer.filename("/sound/" + mp3 + ".mp3");
+					wmplayer.play();
+
+					// 음성을 한번만 나오게 하려고 자동으로 확인시킨다.
+					if ($("#btnAdmin").length == 0) { // 일반 사용자들만 자동 확인한다.
+						$.get("/include/post_notice_confirm.asp", {
+							"seq":rs[i].fields("seq")
+						}, function(xml) {
+							if (xml == "Y") {
+								TimerID = setTimeout(function() {
+									$("#alert")
+										.move("0px", (hei+3) + "px", [1000, 'Bounce'])
+										.fadeOut(100, function() {
+											clearTimeout(TimerID);
+											$("#alert_container").remove();
+										})
+								}, 5000);
+							}
+						});
+					}
+				}
+				msg_count++;
+				intFlag++;
+
+
+				/*
+				// 쪽지라면 상단에 쪽지아이콘 깜빡이게...
+				if (rs[i].fields("sound_code") == "01" && $("#post_icon").attr("src").indexOf("post_yes") == -1) {
+					$("#post_icon").attr("src", "/html/shogun/images/post_yes.gif");
+					setInterval("doBlink()",700);
+				}
+				*/
+			}
+		}
+
+		intFlag = 0;
+		$('input[value=확인]').click(function(){
+			post_notice_confirm($(this).attr('seq'), $(this).attr('sound_code'));
+			if ($(this).attr('post_url') != "" || $(this).attr('post_url') != undefinded) {
+				location.href = $(this).attr('post_url');
+			}
+		});
+	}
+
+	function post_notice_confirm( intSeq , sound_code) {
+		$.get("/include/post_notice_confirm.asp", {
+			"seq":intSeq,
+			"sound_code":sound_code
+		}, function(xml) {
+			if (xml == "Y") {
+				msg_count--;
+				$("#al_"+intSeq).remove();
+				if (msg_count == 0) {
+					$("#alert")
+					.move("0px", (hei+3) + "px", [1000, 'Bounce'])
+					.fadeOut(100, function() {
+						clearTimeout(TimerID);
+						$("#alert_container").remove();
+					})
+				}
+			}
+		});
+	}
+
+
+	function setMemberPoint() {
+		$.ajax({
+			url : "/json/getMemberInfoJson.asp",
+			success : function(data) {
+				$(".mb_point").text(data);
+			}
+		});
+	}
+
+	// ajax를 사용하면서 결과값 에 대해 값을 구분하기가 너무 힘들어서 만듬.
+	String.prototype.fields = function(str, g) {
+		g = (g==null ? "&" : g); // 아이템간 구분
+		var arr = this.split(g);
+
+		if (str != null) {
+			for (var i=0; i<arr.length; i++) {
+				if (arr[i].split("=")[0].trim() == str) {
+					//return arr[i].split("=")[1];
+					return arr[i].substring(arr[i].indexOf("=")+1);
+					break;
+				}
+			}
+		} else {
+			for (var i=0; i<arr.length; i++) {
+				arr[i] = new Array(arr[i].split("=")[0], arr[i].split("=")[1]);
+			}
+			return arr;
+		}
+	}
+//-->
+</script>
+ 
+</body>
