@@ -27,6 +27,9 @@ public partial class MainWindow : Window
             try
             {
                 await automation.EnsureCoreAsync();
+                // Register iframe watch script BEFORE first navigation so lotus frames get it
+                try { await vm.EnsureLiveWatchAsync(); }
+                catch { /* logged inside EnsureReady */ }
                 // Standby: load site so user can captcha → login → enter game before [자동 시작]
                 if (!string.IsNullOrWhiteSpace(vm.SiteDomain))
                 {

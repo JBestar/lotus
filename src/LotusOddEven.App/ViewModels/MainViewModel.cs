@@ -20,6 +20,9 @@ public partial class MainViewModel : ObservableObject
     private readonly BettingEngine _engine = new();
     private readonly WebViewBridgeService _bridge;
     private readonly WebViewAutomationService _automation;
+    private readonly LiveGameService _live = new();
+    private readonly CardMapService _cardMap = new();
+    private readonly ShuffleDetectorService _shuffle = new();
     private readonly BotStateMachineService _stateMachine;
     private readonly AlgorithmCatalogService _catalog = new();
     private readonly DispatcherTimer _pollTimer;
@@ -30,10 +33,17 @@ public partial class MainViewModel : ObservableObject
 
     private int? _lastHandledRoundId;
     private string? _lastOpenToken;
+    private string? _pendingOpenFingerprint;
     private bool _awaitingHidden;
+    private bool _engineRoundOpened;
     private int _simRoundId = 1000;
     private DateTime _sessionStarted = DateTime.Now;
     private int _beadCount;
+    private WebView2? _webView;
+    private DateTime _timerSyncedAt = DateTime.MinValue;
+    private int _timerSyncedSeconds;
+    private int _openMissingPolls;
+    private DateTime _lastOpenMissingLog = DateTime.MinValue;
 
     public MainViewModel(WebViewBridgeService bridge, WebViewAutomationService automation)
     {
@@ -79,17 +89,17 @@ public partial class MainViewModel : ObservableObject
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
         _pollTimer.Tick += async (_, _) => await PollOnceAsync();
 
-        _elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _elapsedTimer.Tick += (_, _) =>
         {
             var span = DateTime.Now - _sessionStarted;
             ElapsedText = span.ToString(@"hh\:mm\:ss");
-            RemainingTimeText = TimeSpan.FromSeconds(Math.Max(0, RemainingSeconds)).ToString(@"mm\:ss");
+            RefreshRemainingTimeDisplay();
         };
         _elapsedTimer.Start();
 
         AddLog("프로그램 준비 완료. 수동 로그인 → 미니게임 → 로터스홀짝 진입 후 [시작]을 누르세요.");
-        AddLog("시작 시 베팅카트 보유금을 읽어 보유금액에 반영합니다. 시뮬레이션: Ctrl+Shift+S");
+        AddLog($"카드맵 {_cardMap.Count}장 로드 ({_cardMap.FilePath}). 시뮬레이션: Ctrl+Shift+S");
     }
 
     public ObservableCollection<BettingAlgorithmKind> AlgorithmOptions { get; }
@@ -140,9 +150,21 @@ public partial class MainViewModel : ObservableObject
 
     public void AttachWebView(WebView2 webView)
     {
+        _webView = webView;
         _bridge.Attach(webView);
         _automation.Attach(webView);
+        _live.Attach(webView);
+        _live.LogMessage += (level, message) => AddLog(message, level);
+        // Register DocumentCreated watch script as soon as CoreWebView2 is ready (before Navigate)
+        _automation.CoreReady += async () =>
+        {
+            try { await _live.EnsureReadyAsync(); }
+            catch (Exception ex) { AddLog($"라이브 감시 등록 실패: {ex.Message}", "WARN"); }
+        };
     }
+
+    /// <summary>Ensure push-watch script is registered (call before first Navigate).</summary>
+    public Task EnsureLiveWatchAsync() => _live.EnsureReadyAsync();
 
     partial void OnSiteDomainChanged(string value)
     {
@@ -191,6 +213,7 @@ public partial class MainViewModel : ObservableObject
     {
         _engine.ResetShoeToRoundOne();
         _shoeStartBeadIndices.Add(_beadCount); // next bead will be shoe start; mark current index for next settle
+        _shuffle.ResetShoeGate();
         RefreshStatusFromEngine();
         AddLog("수동 슈 리셋 → 다음 결과가 1판으로 표시됩니다.");
         _ = RefreshShoeOverlayAsync();
@@ -244,9 +267,23 @@ public partial class MainViewModel : ObservableObject
             AddLog($"보유금액 동기화 실패: {ex.Message}");
         }
 
+        try
+        {
+            await _live.EnsureReadyAsync();
+        }
+        catch (Exception ex)
+        {
+            AddLog($"라이브 서비스 초기화 실패: {ex.Message}");
+        }
+
+        _shuffle.ResetShoeGate();
+        _openMissingPolls = 0;
+        _lastOpenMissingLog = DateTime.MinValue;
         _stateMachine.Start();
-        // 인게임 자동 폴링/베팅은 다음 단계에서 연결
-        _pollTimer.Stop();
+        _pollTimer.Start();
+        if (!_live.HasRecentGamePush(TimeSpan.FromSeconds(15)))
+            AddLog("게임 프레임 WebMessage 대기 중 — 로터스홀짝 진입 후 새로고침하면 감시 스크립트가 주입됩니다.", "WARN");
+        AddLog("인게임 폴링 시작 (푸시 스냅샷 + UO/RB 자동 베팅)");
     }
 
     [RelayCommand]
@@ -511,50 +548,148 @@ public partial class MainViewModel : ObservableObject
             }
 
             ApplySettingsToEngine();
-            var snap = await _bridge.PollGameStateAsync();
+            var snap = await _live.PollAsync();
             if (snap is null)
                 return;
 
+            if (snap.OpenPresent)
+            {
+                _openMissingPolls = 0;
+            }
+            else if (!_awaitingHidden)
+            {
+                _openMissingPolls++;
+                // Throttle: after ~4s without open DOM, then every ~8s
+                if (_openMissingPolls >= 5
+                    && (DateTime.Now - _lastOpenMissingLog).TotalSeconds >= 8)
+                {
+                    _lastOpenMissingLog = DateTime.Now;
+                    var age = snap.UpdatedAtUtc == default
+                        ? "never"
+                        : $"{(DateTime.UtcNow - snap.UpdatedAtUtc).TotalSeconds:0}s";
+                    AddLog(
+                        $"오픈카드 DOM 없음 (source={snap.Source ?? "?"}, frameReady={snap.FrameReady}, url={snap.FrameUrl ?? "-"}, pushAge={age})",
+                        snap.FrameReady ? "INFO" : "WARN");
+                }
+            }
+
+            // UI 남은시간 = iframe 게임 카운트다운 (부모 #countdown 베팅시계와 분리)
             if (snap.TimerSeconds is int sec)
-                RemainingSeconds = sec;
+                SyncRemainingTimer(sec);
 
             if (snap.RoundId is int rid)
                 CurrentRoundId = rid;
 
-            if (snap.ShuffleDetected)
+            // --- Shuffle (ROI magenta) ---
+            if (_webView is not null && snap.TimerSeconds is int tSec)
             {
-                _engine.OnShuffleDetected();
-                RefreshStatusFromEngine();
+                var (confirmed, sample) = await _shuffle.TryDetectAsync(
+                    _webView, _engine.CurrentShoeRound, tSec);
+                if (confirmed)
+                {
+                    _engine.OnShuffleDetected();
+                    _shuffle.NotifyShuffleHandled();
+                    AddLog($"셔플 감지 → 1판 ({sample.Message})");
+                    RefreshStatusFromEngine();
+                }
             }
 
-            if (snap.TimerSeconds is >= 0 and <= 35
-                && !string.IsNullOrWhiteSpace(snap.OpenCard)
-                && !_awaitingHidden)
+            // --- Auto-learn: map pending open SVG fingerprint ← Game Result open cardface ---
+            TryAutoLearnFromGameResult(snap);
+
+            // --- Settle when Game Result updates after hidden reveal ---
+            if (_awaitingHidden
+                && snap.ResultRound is int resultRound
+                && (_lastHandledRoundId is null || resultRound == _lastHandledRoundId)
+                && !string.IsNullOrWhiteSpace(snap.ResultHiddenToken)
+                && !string.IsNullOrWhiteSpace(snap.ResultOpenToken))
             {
-                var openToken = snap.OpenCard.Trim();
+                if (!TryParseCard(snap.ResultHiddenToken!, out var hidden) ||
+                    !TryParseCard(snap.ResultOpenToken!, out var resultOpen))
+                {
+                    AddLog($"결과 카드 파싱 실패: open='{snap.ResultOpenToken}' hidden='{snap.ResultHiddenToken}'");
+                }
+                else
+                {
+                    // Ensure learn happened even if open token arrived in the same tick as hidden
+                    TryAutoLearnFromGameResult(snap);
+
+                    var pendingIsStart = _engine.CurrentShoeRound == 1;
+                    SettleResult settle;
+                    if (_engineRoundOpened)
+                    {
+                        settle = _engine.SettleHidden(hidden, shuffleAfter: false);
+                    }
+                    else
+                    {
+                        // Missed BeginRound (미등록 관망) → 결과로 히스토리만 채움
+                        var played = _engine.PlayRound(resultRound, resultOpen, hidden, autoConfirm: false);
+                        settle = played.Settle;
+                    }
+
+                    _awaitingHidden = false;
+                    _engineRoundOpened = false;
+                    _pendingOpenFingerprint = null;
+                    AddLog($"정산: {settle.Message} (결과 {snap.ResultText})");
+                    ApplySettleToBalance(settle);
+                    RecordStepStats(settle);
+                    AppendResultDotFromLastHistory(pendingIsStart);
+                    RefreshStatusFromEngine();
+                    UpdateMartinStepStatuses();
+                    await SyncBalanceFromPageAsync();
+                    await RefreshShoeOverlayAsync();
+                }
+            }
+
+            // --- BeginRound + place bet while open SVG visible, hidden slot empty ---
+            if (!_awaitingHidden
+                && snap.OpenPresent
+                && !snap.HiddenSlotPresent
+                && !snap.BettingLocked
+                && snap.TimerSeconds is >= 5 and <= 55
+                && !string.IsNullOrWhiteSpace(snap.OpenFingerprint))
+            {
+                var fp = snap.OpenFingerprint!;
                 var roundKey = snap.RoundId ?? CurrentRoundId;
 
-                if (_lastHandledRoundId == roundKey && _lastOpenToken == openToken)
+                if (_lastHandledRoundId == roundKey && _lastOpenToken == fp)
                     return;
 
-                if (!TryParseCard(openToken, out var openCard))
+                if (!_cardMap.TryResolve(fp, out var openCard))
                 {
-                    AddLog($"오픈카드 파싱 실패: '{openToken}'");
+                    // No manual dialog — wait for this round's Game Result to teach the map
+                    _lastHandledRoundId = roundKey;
+                    _lastOpenToken = fp;
+                    _pendingOpenFingerprint = fp;
+                    _awaitingHidden = true;
+                    _engineRoundOpened = false;
+                    AddLog($"오픈카드: 미등록 — Game Result 자동학습 대기 (회차 {roundKey}, 맵 {_cardMap.Count}장)");
                     return;
                 }
 
+                AddLog($"오픈카드: {FormatOpenCardKo(openCard)}");
+
                 var decision = _engine.BeginRound(roundKey, openCard);
                 _lastHandledRoundId = roundKey;
-                _lastOpenToken = openToken;
+                _lastOpenToken = fp;
+                _pendingOpenFingerprint = fp;
                 _awaitingHidden = true;
+                _engineRoundOpened = true;
 
                 if (decision.Place && decision.Side is not null)
                 {
                     NextBetText = decision.Side.Value.ToString();
-                    await _bridge.ClickBetAsync(decision.Side.Value, decision.Amount);
-                    _engine.ConfirmBetPlaced();
-                    TotalWagered += decision.Amount;
-                    AddLog($"자동 베팅: {decision.Reason} / {decision.Side} {decision.Amount:N0}");
+                    var ok = await _live.PlaceBetAsync(decision.Side.Value, decision.Amount);
+                    if (ok)
+                    {
+                        _engine.ConfirmBetPlaced();
+                        TotalWagered += decision.Amount;
+                        AddLog($"자동 베팅: {decision.Reason} / {decision.Side} {decision.Amount:N0}");
+                    }
+                    else
+                    {
+                        AddLog($"베팅 클릭 실패 — 관망 처리 ({decision.Side} {decision.Amount:N0})");
+                    }
                 }
                 else
                 {
@@ -565,38 +700,41 @@ public partial class MainViewModel : ObservableObject
                 RefreshStatusFromEngine();
                 UpdateMartinStepStatuses();
             }
-
-            if (_awaitingHidden
-                && snap.TimerSeconds is >= 50
-                && !string.IsNullOrWhiteSpace(snap.HiddenCard))
-            {
-                if (!TryParseCard(snap.HiddenCard, out var hidden))
-                {
-                    AddLog($"히든카드 파싱 실패: '{snap.HiddenCard}'");
-                    return;
-                }
-
-                var shoeStart = _engine.History.LastOrDefault()?.IsShoeStart == true
-                                || _engine.CurrentShoeRound == 1;
-                // Capture shoe-start flag from pending round before settle advances.
-                var pendingIsStart = _engine.CurrentShoeRound == 1;
-
-                var settle = _engine.SettleHidden(hidden, shuffleAfter: snap.ShuffleDetected);
-                _awaitingHidden = false;
-                AddLog($"정산: {settle.Message}");
-                ApplySettleToBalance(settle);
-                RecordStepStats(settle);
-                AppendResultDotFromLastHistory(pendingIsStart);
-                RefreshStatusFromEngine();
-                UpdateMartinStepStatuses();
-                await RefreshShoeOverlayAsync();
-                _ = shoeStart;
-            }
         }
         catch (Exception ex)
         {
             AddLog($"폴링 오류: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Registers pending open-card SVG fingerprint from Game Result .opencard-col .cardface.
+    /// Same fingerprint will resolve on the next shoe appearance — no manual learn UI.
+    /// </summary>
+    private void TryAutoLearnFromGameResult(LiveGameSnapshot snap)
+    {
+        if (string.IsNullOrWhiteSpace(_pendingOpenFingerprint))
+            return;
+        if (_cardMap.TryResolve(_pendingOpenFingerprint, out _))
+            return;
+        if (string.IsNullOrWhiteSpace(snap.ResultOpenToken))
+            return;
+        if (!TryParseCard(snap.ResultOpenToken!, out var resultOpen))
+            return;
+
+        // Only learn from the result row that matches the pending round (avoid previous-round face)
+        if (snap.ResultRound is int resultRound
+            && _lastHandledRoundId is int pendingRound
+            && resultRound != pendingRound)
+            return;
+
+        // If resultRound is missing, require both open+hidden tokens so the row is finalized
+        if (snap.ResultRound is null
+            && (string.IsNullOrWhiteSpace(snap.ResultHiddenToken) || !TryParseCard(snap.ResultHiddenToken!, out _)))
+            return;
+
+        _cardMap.Register(_pendingOpenFingerprint, resultOpen.Rank, resultOpen.Suit);
+        AddLog($"카드맵 자동학습: {FormatOpenCardKo(resultOpen)} → 맵 {_cardMap.Count}장");
     }
 
     private async Task RefreshShoeOverlayAsync()
@@ -804,12 +942,49 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void AddLog(string message)
+    private static string FormatOpenCardKo(CardModel card)
+    {
+        var suit = card.Suit switch
+        {
+            Suit.Spade => "스페이드",
+            Suit.Club => "클로버",
+            Suit.Diamond => "다이아",
+            Suit.Heart => "하트",
+            _ => card.Suit.ToString()
+        };
+        return $"{suit} {card.Rank}";
+    }
+
+    /// <summary>
+    /// Anchor UI countdown to the last DOM sample so it stays in sync between polls.
+    /// </summary>
+    private void SyncRemainingTimer(int secondsFromDom)
+    {
+        _timerSyncedSeconds = Math.Max(0, secondsFromDom);
+        _timerSyncedAt = DateTime.UtcNow;
+        RemainingSeconds = _timerSyncedSeconds;
+        RefreshRemainingTimeDisplay();
+    }
+
+    private void RefreshRemainingTimeDisplay()
+    {
+        var live = RemainingSeconds;
+        if (_timerSyncedAt != DateTime.MinValue)
+        {
+            var elapsed = (DateTime.UtcNow - _timerSyncedAt).TotalSeconds;
+            live = Math.Max(0, (int)Math.Floor(_timerSyncedSeconds - elapsed));
+            RemainingSeconds = live;
+        }
+
+        RemainingTimeText = TimeSpan.FromSeconds(live).ToString(@"mm\:ss");
+    }
+
+    private void AddLog(string message, string level = "INFO")
     {
         var entry = new LogEntry
         {
             Time = DateTime.Now.ToString("HH:mm:ss"),
-            Level = "INFO",
+            Level = level,
             Message = message
         };
         Application.Current?.Dispatcher.Invoke(() =>

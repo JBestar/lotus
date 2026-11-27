@@ -1,0 +1,44 @@
+<Window x:Class="LotusOddEven.App.Views.CardLearnWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="미등록 카드 학습"
+        Width="420" Height="280"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#1E1E1E"
+        Foreground="#EEE">
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="미등록 SVG 카드가 감지되었습니다." FontSize="14" FontWeight="SemiBold"/>
+    <TextBlock Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.85"
+               Text="{Binding FingerprintDisplay}"/>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,16,0,0">
+      <TextBlock Text="무늬" VerticalAlignment="Center" Width="48"/>
+      <ComboBox x:Name="SuitBox" Width="160" SelectedIndex="0">
+        <ComboBoxItem Content="Spade (♠)"/>
+        <ComboBoxItem Content="Club (♣)"/>
+        <ComboBoxItem Content="Diamond (♦)"/>
+        <ComboBoxItem Content="Heart (♥)"/>
+      </ComboBox>
+    </StackPanel>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,10,0,0">
+      <TextBlock Text="숫자" VerticalAlignment="Center" Width="48"/>
+      <ComboBox x:Name="RankBox" Width="160" SelectedIndex="0"/>
+    </StackPanel>
+
+    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+      <Button Content="건너뛰기" Width="88" Margin="0,0,8,0" IsCancel="True" Click="Skip_Click"/>
+      <Button Content="저장" Width="88" IsDefault="True" Click="Save_Click"/>
+    </StackPanel>
+  </Grid>
+</Window>

@@ -12,11 +12,29 @@ public sealed class WebViewAutomationService
 
     public void Attach(WebView2 webView) => _webView = webView;
 
+    /// <summary>Raised once after CoreWebView2 is ready (DocumentCreated inject hooks here).</summary>
+    public event Func<Task>? CoreReady;
+
+    private bool _coreReadyRaised;
+
     public async Task EnsureCoreAsync()
     {
         if (_webView is null)
             throw new InvalidOperationException("WebView2가 연결되지 않았습니다.");
         await _webView.EnsureCoreWebView2Async();
+        if (!_coreReadyRaised)
+        {
+            _coreReadyRaised = true;
+            var handlers = CoreReady;
+            if (handlers is not null)
+            {
+                foreach (var d in handlers.GetInvocationList())
+                {
+                    if (d is Func<Task> fn)
+                        await fn();
+                }
+            }
+        }
     }
 
     public static string NormalizeUrl(string domainOrUrl)
@@ -277,11 +295,17 @@ public sealed class WebViewAutomationService
               }
               function fillParent(el) {
                 mark(el);
+                // Keep iframe/containers renderable — never display:none / 0x0
+                el.style.setProperty('display', 'block', 'important');
+                el.style.setProperty('visibility', 'visible', 'important');
+                el.style.setProperty('opacity', '1', 'important');
                 el.style.setProperty('position', 'absolute', 'important');
                 el.style.setProperty('top', '0', 'important');
                 el.style.setProperty('left', '0', 'important');
                 el.style.setProperty('width', '100%', 'important');
                 el.style.setProperty('height', '100%', 'important');
+                el.style.setProperty('min-width', '1px', 'important');
+                el.style.setProperty('min-height', '1px', 'important');
                 el.style.setProperty('margin', '0', 'important');
                 el.style.setProperty('max-width', 'none', 'important');
                 el.style.setProperty('max-height', 'none', 'important');
@@ -290,6 +314,7 @@ public sealed class WebViewAutomationService
                 el.style.setProperty('-moz-transform', 'none', 'important');
                 el.style.setProperty('-ms-transform', 'none', 'important');
                 el.style.setProperty('-o-transform', 'none', 'important');
+                el.style.setProperty('pointer-events', 'auto', 'important');
               }
               function tryDoc(iframe) {
                 try { return iframe.contentDocument || iframe.contentWindow?.document || null; }
@@ -379,9 +404,38 @@ public sealed class WebViewAutomationService
                   game.style.setProperty('position', 'absolute', 'important');
                   game.style.setProperty('inset', '0', 'important');
                   game.style.setProperty('border', '0', 'important');
-                  gameOk = true;
+                  game.style.setProperty('display', 'block', 'important');
+                  game.style.setProperty('visibility', 'visible', 'important');
+                  game.style.setProperty('opacity', '1', 'important');
+                  game.style.setProperty('width', '100%', 'important');
+                  game.style.setProperty('height', '100%', 'important');
+                  game.style.setProperty('min-width', '320px', 'important');
+                  game.style.setProperty('min-height', '240px', 'important');
+                  const gr = game.getBoundingClientRect();
+                  gameOk = gr.width > 0 && gr.height > 0;
+                  if (!gameOk) {
+                    // Force layout size if CSS collapsed the box
+                    game.style.setProperty('width', '100vw', 'important');
+                    game.style.setProperty('height', '100vh', 'important');
+                    const gr2 = game.getBoundingClientRect();
+                    gameOk = gr2.width > 0 && gr2.height > 0;
+                  }
                 }
                 gameOk = gameOk || !!wrap;
+              }
+
+              // Shell/mainFrame must remain visible with positive size
+              const shellRect = shell.getBoundingClientRect();
+              if (shellRect.width < 1 || shellRect.height < 1) {
+                fillFixed(shell);
+                shell.style.setProperty('display', 'block', 'important');
+                shell.style.setProperty('visibility', 'visible', 'important');
+              }
+              const mainRect = mainFrame.getBoundingClientRect();
+              if (mainRect.width < 1 || mainRect.height < 1) {
+                fillParent(mainFrame);
+                mainFrame.style.setProperty('width', '100%', 'important');
+                mainFrame.style.setProperty('height', '100%', 'important');
               }
 
               const body = document.body;

@@ -425,13 +425,57 @@
               </ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <TextBlock FontFamily="Consolas" FontSize="12">
-                    <Run Text="[" Foreground="#CBD5E1" /><Run Text="{Binding Time}" Foreground="#E2E8F0" /><Run Text="]" Foreground="#CBD5E1" />
-                    <Run Text=" " />
-                    <Run Text="[" Foreground="#4ADE80" /><Run Text="{Binding Level}" Foreground="#4ADE80" /><Run Text="]" Foreground="#4ADE80" />
-                    <Run Text=" " />
-                    <Run Text="{Binding Message}" Foreground="#D1FAE5" />
-                  </TextBlock>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="64" />
+                      <ColumnDefinition Width="88" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               FontFamily="Consolas" FontSize="12"
+                               Foreground="#E2E8F0"
+                               Text="{Binding Time}"
+                               VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="1"
+                               FontFamily="Consolas" FontSize="12"
+                               Text="{Binding Level}"
+                               VerticalAlignment="Top"
+                               TextTrimming="CharacterEllipsis">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="Foreground" Value="#4ADE80" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Level}" Value="WARN">
+                              <Setter Property="Foreground" Value="#FBBF24" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="ERROR">
+                              <Setter Property="Foreground" Value="#F87171" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Grid.Column="2"
+                               FontFamily="Consolas" FontSize="12"
+                               Text="{Binding Message}"
+                               TextAlignment="Left"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Top">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="Foreground" Value="#D1FAE5" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Level}" Value="WARN">
+                              <Setter Property="Foreground" Value="#FDE68A" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="ERROR">
+                              <Setter Property="Foreground" Value="#FECACA" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>

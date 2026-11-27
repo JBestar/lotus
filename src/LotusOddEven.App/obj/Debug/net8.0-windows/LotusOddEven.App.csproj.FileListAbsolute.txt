@@ -37,3 +37,5 @@ E:\Lotus\src\LotusOddEven.App\obj\Debug\net8.0-windows\ref\LotusOddEven.App.dll
 E:\Lotus\src\LotusOddEven.App\obj\Debug\net8.0-windows\Views\EditAlgorithmWindow.baml
 E:\Lotus\src\LotusOddEven.App\obj\Debug\net8.0-windows\Views\EditAlgorithmWindow.g.cs
 E:\Lotus\src\LotusOddEven.App\obj\Debug\net8.0-windows\LotusOddEven.App.sourcelink.json
+E:\Lotus\src\LotusOddEven.App\obj\Debug\net8.0-windows\Views\CardLearnWindow.baml
+E:\Lotus\src\LotusOddEven.App\obj\Debug\net8.0-windows\Views\CardLearnWindow.g.cs
