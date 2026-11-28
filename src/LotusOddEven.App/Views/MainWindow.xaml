@@ -328,62 +328,138 @@
           </Grid.RowDefinitions>
 
           <Border Grid.Row="0" Background="#000810" CornerRadius="6" BorderBrush="#1A3A5C" BorderThickness="1" ClipToBounds="True">
-            <wv2:WebView2 x:Name="GameWebView" />
+            <Grid>
+              <wv2:WebView2 x:Name="GameWebView" />
+
+              <!-- Snapshot used while picking ROI (avoids WebView2 HWND airspace eating mouse) -->
+              <Image x:Name="RoiBackdropImage"
+                     Stretch="Fill"
+                     Visibility="Collapsed"
+                     IsHitTestVisible="False" />
+
+              <!-- Shuffle ROI picker after password unlock -->
+              <Grid x:Name="RoiPickerHost"
+                    Background="#66000A18"
+                    Visibility="{Binding IsRoiSelecting, Converter={StaticResource BoolToVis}}"
+                    IsHitTestVisible="True"
+                    MouseLeftButtonDown="RoiPickCanvas_MouseLeftButtonDown"
+                    MouseMove="RoiPickCanvas_MouseMove"
+                    MouseLeftButtonUp="RoiPickCanvas_MouseLeftButtonUp">
+                <TextBlock Text="카드더미(슈)가 놓이는 자리를 드래그로 선택하세요"
+                           Foreground="#FDE68A" FontSize="14" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0"
+                           IsHitTestVisible="False" />
+                <Canvas x:Name="RoiPickCanvas" IsHitTestVisible="False">
+                  <Rectangle x:Name="RoiDragRect"
+                             Stroke="#FBBF24" StrokeThickness="2"
+                             Fill="#33FBBF24"
+                             Visibility="Collapsed" />
+                </Canvas>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                            Margin="0,0,0,16" IsHitTestVisible="True">
+                  <Button Content="ROI 확정" Style="{StaticResource SetBtn}" Width="88" Margin="0,0,8,0"
+                          Click="RoiConfirm_Click" />
+                  <Button Content="취소" Style="{StaticResource ReliefBtn}" Width="72"
+                          Click="RoiCancel_Click" />
+                </StackPanel>
+              </Grid>
+
+              <!-- Persistent outline of saved ROI while calibrating -->
+              <Canvas IsHitTestVisible="False"
+                      Visibility="{Binding ShowRoiOutline, Converter={StaticResource BoolToVis}}">
+                <Rectangle x:Name="RoiSavedOutline"
+                           Stroke="#4ADE80" StrokeThickness="2" StrokeDashArray="4 2"
+                           Fill="Transparent" />
+              </Canvas>
+            </Grid>
           </Border>
 
-          <!-- Status tiles + control buttons -->
+          <!-- Left: 4 status cards | Right: calib 4 buttons + start/stop -->
           <Grid Grid.Row="1" Margin="0,8,0,8">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Style="{StaticResource StatusCard}">
-              <StackPanel Orientation="Horizontal">
-                <Image Source="/Assets/Icons/ico_shoe.png" Width="36" Height="36" Margin="0,0,10,0" />
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="현재 슈" FontSize="11" Foreground="#94A3B8" />
-                  <TextBlock Text="{Binding CurrentShoeText}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Gold}" />
+            <Grid Grid.Column="0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+
+              <Border Grid.Column="0" Style="{StaticResource StatusCard}">
+                <StackPanel Orientation="Horizontal">
+                  <Image Source="/Assets/Icons/ico_shoe.png" Width="36" Height="36" Margin="0,0,10,0" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="현재 슈" FontSize="11" Foreground="#94A3B8" />
+                    <TextBlock Text="{Binding CurrentShoeText}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Gold}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="1" Style="{StaticResource StatusCard}">
+                <StackPanel Orientation="Horizontal">
+                  <Image Source="/Assets/Icons/ico_steps.png" Width="36" Height="36" Margin="0,0,10,0" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="현재 단계" FontSize="11" Foreground="#94A3B8" />
+                    <TextBlock Text="{Binding CurrentStepText}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Gold}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="2" Style="{StaticResource StatusCard}">
+                <StackPanel Orientation="Horizontal">
+                  <Image Source="/Assets/Icons/ico_spade.png" Width="36" Height="36" Margin="0,0,10,0" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="다음 베팅" FontSize="11" Foreground="#94A3B8" />
+                    <TextBlock Text="{Binding NextBetText}" FontSize="20" FontWeight="Bold" Foreground="#7DD3FC" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="3" Style="{StaticResource StatusCard}" Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal">
+                  <Image Source="/Assets/Icons/ico_clock.png" Width="36" Height="36" Margin="0,0,10,0" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="구매남은 시간" FontSize="11" Foreground="#94A3B8" />
+                    <TextBlock Text="{Binding PurchaseRemainingTimeText}" FontSize="20" FontWeight="Bold"
+                               FontFamily="Consolas" Foreground="#FBBF24" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <Border Grid.Column="1" Style="{StaticResource StatusCard}" Margin="0,0,10,0" Padding="10,6">
+              <StackPanel VerticalAlignment="Center">
+                <CheckBox Content="셔플교정"
+                          IsChecked="{Binding IsShuffleCalibrating}"
+                          Foreground="#E2E8F0" FontSize="12"
+                          VerticalContentAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                  <Button Content="{Binding RoiCalibButtonText}"
+                          Command="{Binding BeginRoiSelectionCommand}"
+                          Style="{StaticResource SetBtn}" MinWidth="72" Margin="0,0,4,0" Padding="6,4"
+                          ToolTip="카드더미(슈) ROI 드래그 선택" />
+                  <Button Content="{Binding NormalShotButtonText}"
+                          Command="{Binding SaveNormalShuffleSampleCommand}"
+                          Style="{StaticResource SetBtn}" MinWidth="72" Margin="0,0,4,0" Padding="6,4"
+                          ToolTip="슈가 ROI에 보이는 화면" />
+                  <Button Content="{Binding TopShotButtonText}"
+                          Command="{Binding SaveTopViewSampleCommand}"
+                          Style="{StaticResource SetBtn}" MinWidth="72" Margin="0,0,4,0" Padding="6,4"
+                          ToolTip="타이머 ~50초대 톱뷰(또는 멈춘 톱뷰)" />
+                  <Button Content="{Binding ShuffleShotButtonText}"
+                          Command="{Binding SaveShuffleSampleCommand}"
+                          Style="{StaticResource SetBtn}" MinWidth="72" Padding="6,4"
+                          ToolTip="프론트 카메라 빈 테이블(분홍)" />
                 </StackPanel>
               </StackPanel>
             </Border>
 
-            <Border Grid.Column="1" Style="{StaticResource StatusCard}">
-              <StackPanel Orientation="Horizontal">
-                <Image Source="/Assets/Icons/ico_steps.png" Width="36" Height="36" Margin="0,0,10,0" />
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="현재 단계" FontSize="11" Foreground="#94A3B8" />
-                  <TextBlock Text="{Binding CurrentStepText}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Gold}" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
-            <Border Grid.Column="2" Style="{StaticResource StatusCard}">
-              <StackPanel Orientation="Horizontal">
-                <Image Source="/Assets/Icons/ico_spade.png" Width="36" Height="36" Margin="0,0,10,0" />
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="다음 베팅" FontSize="11" Foreground="#94A3B8" />
-                  <TextBlock Text="{Binding NextBetText}" FontSize="20" FontWeight="Bold" Foreground="#7DD3FC" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
-            <Border Grid.Column="3" Style="{StaticResource StatusCard}" Margin="0,0,10,0">
-              <StackPanel Orientation="Horizontal">
-                <Image Source="/Assets/Icons/ico_clock.png" Width="36" Height="36" Margin="0,0,10,0" />
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="남은 시간" FontSize="11" Foreground="#94A3B8" />
-                  <TextBlock Text="{Binding RemainingTimeText}" FontSize="20" FontWeight="Bold"
-                             FontFamily="Consolas" Foreground="{StaticResource Gold}" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
-            <!-- Start/Pause toggle + Stop (51x21). Initially Start+Stop(disabled). -->
-            <StackPanel Grid.Column="4" VerticalAlignment="Center">
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
               <Button Style="{StaticResource ImageActionBtn}"
                       Command="{Binding StartBotCommand}" ToolTip="시작"
                       Visibility="{Binding IsStartVisible, Converter={StaticResource BoolToVis}}">
@@ -428,7 +504,7 @@
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="64" />
-                      <ColumnDefinition Width="88" />
+                      <ColumnDefinition Width="80" />
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
@@ -437,18 +513,42 @@
                                Text="{Binding Time}"
                                VerticalAlignment="Top" />
                     <TextBlock Grid.Column="1"
-                               FontFamily="Consolas" FontSize="12"
+                               FontFamily="Malgun Gothic" FontSize="12"
                                Text="{Binding Level}"
                                VerticalAlignment="Top"
                                TextTrimming="CharacterEllipsis">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                          <Setter Property="Foreground" Value="#4ADE80" />
+                          <Setter Property="Foreground" Value="#94A3B8" />
                           <Style.Triggers>
-                            <DataTrigger Binding="{Binding Level}" Value="WARN">
+                            <DataTrigger Binding="{Binding Level}" Value="베팅">
+                              <Setter Property="Foreground" Value="#38BDF8" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="메시지">
+                              <Setter Property="Foreground" Value="#67E8F9" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="셔플 감지">
                               <Setter Property="Foreground" Value="#FBBF24" />
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding Level}" Value="ERROR">
+                            <DataTrigger Binding="{Binding Level}" Value="오픈 카드">
+                              <Setter Property="Foreground" Value="#A78BFA" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="정산">
+                              <Setter Property="Foreground" Value="#4ADE80" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="보유금">
+                              <Setter Property="Foreground" Value="#2DD4BF" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="운영">
+                              <Setter Property="Foreground" Value="#E2E8F0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="교정">
+                              <Setter Property="Foreground" Value="#F472B6" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="경고">
+                              <Setter Property="Foreground" Value="#FBBF24" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="오류">
                               <Setter Property="Foreground" Value="#F87171" />
                             </DataTrigger>
                           </Style.Triggers>
@@ -465,11 +565,14 @@
                         <Style TargetType="TextBlock">
                           <Setter Property="Foreground" Value="#D1FAE5" />
                           <Style.Triggers>
-                            <DataTrigger Binding="{Binding Level}" Value="WARN">
+                            <DataTrigger Binding="{Binding Level}" Value="경고">
                               <Setter Property="Foreground" Value="#FDE68A" />
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding Level}" Value="ERROR">
+                            <DataTrigger Binding="{Binding Level}" Value="오류">
                               <Setter Property="Foreground" Value="#FECACA" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="베팅">
+                              <Setter Property="Foreground" Value="#E0F2FE" />
                             </DataTrigger>
                           </Style.Triggers>
                         </Style>
@@ -642,7 +745,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="보유금액" Style="{StaticResource FieldLabel}" />
                     <TextBox Grid.Column="1" Style="{StaticResource DarkBox}"
-                             Text="{Binding Balance, StringFormat=N0, UpdateSourceTrigger=PropertyChanged}" />
+                             Text="{Binding Balance, StringFormat=N0, TargetNullValue='', UpdateSourceTrigger=PropertyChanged}" />
                     <Button Grid.Column="2" Content="설정" Style="{StaticResource SetBtn}" Command="{Binding ApplyBalanceCommand}" />
                   </Grid>
                   <Grid Margin="0,0,0,4">
@@ -652,7 +755,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="손익금액" Style="{StaticResource FieldLabel}" />
                     <TextBox Grid.Column="1" Style="{StaticResource DarkBox}" IsReadOnly="True"
-                             Text="{Binding Profit, StringFormat=N0, Mode=OneWay}" Foreground="#60A5FA" />
+                             Text="{Binding Profit, StringFormat=N0, TargetNullValue='', Mode=OneWay}" Foreground="#60A5FA" />
                   </Grid>
                   <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>

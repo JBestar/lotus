@@ -6,8 +6,8 @@ E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.GeneratedMSBui
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.AssemblyInfoInputs.cache
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.AssemblyInfo.cs
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.csproj.CoreCompileInputs.cache
+E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.sourcelink.json
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.dll
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\refint\LotusOddEven.Core.dll
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.pdb
 E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\ref\LotusOddEven.Core.dll
-E:\Lotus\src\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.sourcelink.json

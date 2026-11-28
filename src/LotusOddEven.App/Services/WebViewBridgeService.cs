@@ -134,15 +134,32 @@ public sealed class WebViewBridgeService
     }
 
     /// <summary>
-    /// Inject CSS outline on bead-plate circles that mark shoe starts (1판).
-    /// Works by DOM scripting inside the live site — no native overlay window needed.
+    /// Inject CSS outline on shoe-start road cells (exact detected round numbers).
+    /// Re-apply until the cell exists — round may not be painted yet at shuffle time.
+    /// Runs on top + tracked iframes when <paramref name="executeEverywhere"/> is set.
     /// </summary>
-    /// <param name="zeroBasedIndices">Indices of bead cells that are shoe starts.</param>
-    public async Task ApplyShoeStartOverlaysAsync(IReadOnlyList<int> zeroBasedIndices)
+    public async Task ApplyShoeStartOverlaysAsync(
+        IReadOnlyList<int> zeroBasedIndices,
+        IReadOnlyList<int>? shoeStartRoundIds = null,
+        Func<string, Task>? executeEverywhere = null)
+    {
+        var script = BuildShoeStartOverlayScript(zeroBasedIndices, shoeStartRoundIds);
+        if (executeEverywhere is not null)
+            await executeEverywhere(script);
+        else
+            await ExecuteScriptAsync(script);
+    }
+
+    public string BuildShoeStartOverlayScript(
+        IReadOnlyList<int> zeroBasedIndices,
+        IReadOnlyList<int>? shoeStartRoundIds = null)
     {
         var sel = EscapeJs(_selectors.BeadPlateCellSelector);
         var indexCsv = string.Join(",", zeroBasedIndices);
-        var script = $$"""
+        var roundCsv = shoeStartRoundIds is { Count: > 0 }
+            ? string.Join(",", shoeStartRoundIds)
+            : "";
+        return $$"""
             (() => {
               const styleId = 'lotus-shoe-overlay-style';
               if (!document.getElementById(styleId)) {
@@ -153,7 +170,7 @@ public sealed class WebViewBridgeService
                     outline: 3px solid #F59E0B !important;
                     outline-offset: 2px !important;
                     box-shadow: 0 0 0 2px rgba(245,158,11,0.45) !important;
-                    border-radius: 50% !important;
+                    border-radius: 4px !important;
                     position: relative !important;
                     z-index: 5 !important;
                   }
@@ -174,22 +191,35 @@ public sealed class WebViewBridgeService
                 document.head.appendChild(style);
               }
 
+              const roundMark = new Set([{{roundCsv}}].filter(n => Number.isFinite(n)));
+              const indexMark = new Set([{{indexCsv}}].filter(n => Number.isFinite(n)));
+
               const nodes = [];
               for (const part of '{{sel}}'.split(',')) {
                 document.querySelectorAll(part.trim()).forEach(el => nodes.push(el));
-                if (nodes.length) break;
               }
 
-              const mark = new Set([{{indexCsv}}].filter(n => Number.isFinite(n)));
+              document.querySelectorAll('.lotus-shoe-start').forEach(el => el.classList.remove('lotus-shoe-start'));
+
+              if (roundMark.size > 0) {
+                let marked = 0;
+                nodes.forEach(el => {
+                  const t = (el.textContent || '').replace(/\D/g, '');
+                  if (!t) return;
+                  const n = parseInt(t, 10);
+                  if (!roundMark.has(n)) return;
+                  el.classList.add('lotus-shoe-start');
+                  marked++;
+                });
+                return marked;
+              }
+
               nodes.forEach((el, i) => {
-                if (mark.has(i)) el.classList.add('lotus-shoe-start');
-                else el.classList.remove('lotus-shoe-start');
+                if (indexMark.has(i)) el.classList.add('lotus-shoe-start');
               });
               return nodes.length;
             })();
             """;
-
-        await ExecuteScriptAsync(script);
     }
 
     private static string EscapeJs(string value) =>

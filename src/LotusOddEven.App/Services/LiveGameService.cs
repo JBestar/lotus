@@ -44,9 +44,11 @@ public sealed class LiveGameService
     private WebView2? _webView;
     private bool _hooksReady;
     private string? _docScriptId;
+    private string? _dialogScriptId;
     private LiveGameSnapshot _latest = new() { Source = "idle" };
+    private TaskCompletionSource<bool>? _betDialogTcs;
 
-    /// <summary>Diagnostic / FrameReady / SCRIPT_ERROR lines for the UI log.</summary>
+    /// <summary>Diagnostic / FrameReady / SCRIPT_ERROR / dialog lines for the UI log.</summary>
     public event Action<string, string>? LogMessage; // level, message
 
     public void Attach(WebView2 webView)
@@ -105,13 +107,24 @@ public sealed class LiveGameService
 
     private async Task EnsureDocumentScriptAsync()
     {
-        if (_docScriptId is not null)
-            return;
+        var core = _webView!.CoreWebView2;
         try
         {
-            _docScriptId = await _webView!.CoreWebView2
-                .AddScriptToExecuteOnDocumentCreatedAsync(WatchScript);
-            EmitLog("INFO", "게임 감시 스크립트 DocumentCreated 등록 완료");
+            if (_dialogScriptId is null)
+            {
+                _dialogScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(DialogHookScript);
+                EmitLog("INFO", "confirm/alert 후킹 스크립트 DocumentCreated 등록 완료");
+            }
+
+            if (_docScriptId is null)
+            {
+                _docScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(WatchScript);
+                EmitLog("INFO", "게임 감시 스크립트 DocumentCreated 등록 완료");
+            }
+
+            // Already-loaded parent page (betting cart lives here)
+            try { await core.ExecuteScriptAsync(DialogHookScript); }
+            catch { /* ignore */ }
         }
         catch (Exception ex)
         {
@@ -140,6 +153,7 @@ public sealed class LiveGameService
     {
         try
         {
+            await frame.ExecuteScriptAsync(DialogHookScript);
             await frame.ExecuteScriptAsync(WatchScript);
         }
         catch
@@ -232,12 +246,36 @@ public sealed class LiveGameService
                     EmitLog("WARN", $"SCRIPT_ERROR: {msg}" + (url is null ? "" : $" ({url})"));
                     break;
                 }
+                case "DIALOG":
+                {
+                    HandleDialogMessage(root);
+                    break;
+                }
             }
         }
         catch (Exception ex)
         {
             EmitLog("WARN", $"WebMessage 파싱 실패: {ex.Message}");
         }
+    }
+
+    private void HandleDialogMessage(JsonElement root)
+    {
+        var kind = root.TryGetProperty("kind", out var k) ? k.GetString() ?? "" : "";
+        var message = root.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
+        EmitLog("INFO", $"[다이얼로그/{kind}] {message}");
+
+        if (!kind.Equals("alert", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var success = message.Contains("베팅이 정상적으로 되었습니다", StringComparison.Ordinal);
+        if (success)
+            EmitLog("INFO", "베팅 성공 확인 (alert)");
+        else
+            EmitLog("WARN", $"베팅 실패/경고 alert: {message}");
+
+        var tcs = _betDialogTcs;
+        tcs?.TrySetResult(success);
     }
 
     private void MergeFromElement(JsonElement root)
@@ -303,6 +341,91 @@ public sealed class LiveGameService
         }
     }
 
+    /// <summary>
+    /// Runs script in the top document and every tracked iframe (for road-map overlays etc.).
+    /// </summary>
+    public async Task ExecuteScriptEverywhereAsync(string script)
+    {
+        if (_webView?.CoreWebView2 is null || string.IsNullOrWhiteSpace(script))
+            return;
+
+        try { await _webView.CoreWebView2.ExecuteScriptAsync(script); }
+        catch { /* top doc may be mid-navigation */ }
+
+        foreach (var frame in _messageFrames.ToArray())
+        {
+            try
+            {
+                if (frame.IsDestroyed() != 0)
+                    continue;
+                await frame.ExecuteScriptAsync(script);
+            }
+            catch
+            {
+                // frame not ready / destroyed / cross-check fail
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs an IIFE that returns a JSON array of ints; merges results from top + all frames.
+    /// </summary>
+    public async Task<HashSet<int>> QueryIntArrayEverywhereAsync(string scriptReturningJsonIntArray)
+    {
+        var found = new HashSet<int>();
+        if (_webView?.CoreWebView2 is null || string.IsNullOrWhiteSpace(scriptReturningJsonIntArray))
+            return found;
+
+        async Task IngestAsync(Func<Task<string>> exec)
+        {
+            try
+            {
+                var raw = await exec();
+                foreach (var n in ParseIntArrayResult(raw))
+                    found.Add(n);
+            }
+            catch { /* ignore */ }
+        }
+
+        await IngestAsync(() => _webView.CoreWebView2.ExecuteScriptAsync(scriptReturningJsonIntArray));
+
+        foreach (var frame in _messageFrames.ToArray())
+        {
+            if (frame.IsDestroyed() != 0)
+                continue;
+            var f = frame;
+            await IngestAsync(() => f.ExecuteScriptAsync(scriptReturningJsonIntArray));
+        }
+
+        return found;
+    }
+
+    private static IEnumerable<int> ParseIntArrayResult(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw == "null")
+            yield break;
+
+        var text = raw;
+        // ExecuteScriptAsync JSON-encodes string returns: "\"[1,2]\"" → "[1,2]"
+        if (text.StartsWith('"'))
+        {
+            try { text = JsonSerializer.Deserialize<string>(text) ?? text; }
+            catch { yield break; }
+        }
+
+        if (string.IsNullOrWhiteSpace(text) || text[0] != '[')
+            yield break;
+
+        int[]? arr = null;
+        try { arr = JsonSerializer.Deserialize<int[]>(text); }
+        catch { yield break; }
+
+        if (arr is null)
+            yield break;
+        foreach (var n in arr)
+            yield return n;
+    }
+
     public async Task<bool> PlaceBetAsync(BetSide side, int amount)
     {
         await EnsureReadyAsync();
@@ -314,7 +437,8 @@ public sealed class LiveGameService
             _ => "left"
         };
 
-        var script = $$"""
+        // 1) Select market side (UO / RB) on parent page
+        var pickScript = $$"""
             (() => {
               function dispatchClick(el) {
                 const opts = { bubbles: true, cancelable: true, view: window };
@@ -329,26 +453,75 @@ public sealed class LiveGameService
               const zone = document.querySelector('.btn_zone{{zone}}');
               if (!zone) return 'no-zone';
               const sel = '{{which}}' === 'left'
-                ? 'a.float_left.betting, a.betting.float_left'
-                : 'a.float_right.betting, a.betting.float_right';
+                ? 'a.float_left.betting, a.betting.float_left, a.float_left.unbetting'
+                : 'a.float_right.betting, a.betting.float_right, a.float_right.unbetting';
               let btn = zone.querySelector(sel);
-              if (!btn) btn = zone.querySelector('a.betting');
+              if (!btn) btn = zone.querySelector('a.betting, a.unbetting');
               if (!btn || btn.getAttribute('flag') === 'N') return 'no-btn';
               dispatchClick(btn);
+              return 'ok';
+            })()
+            """;
 
+        var pickRaw = await _webView!.CoreWebView2.ExecuteScriptAsync(pickScript);
+        var pick = UnwrapJsonString(pickRaw) ?? pickRaw;
+        if (!pick.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            EmitLog("WARN", $"베팅 사이드 선택 실패: {pick}");
+            return false;
+        }
+
+        // 2) Amount + submit + wait for alert hook
+        return await ExecuteBetAsync(amount);
+    }
+
+    /// <summary>
+    /// Sets #price, dispatches input/change, waits briefly, clicks #btnBett,
+    /// then waits for hooked alert ("베팅이 정상적으로 되었습니다" = success).
+    /// Betting cart is on the parent page (not inside the game iframe).
+    /// </summary>
+    public async Task<bool> ExecuteBetAsync(int amount, TimeSpan? alertTimeout = null)
+    {
+        await EnsureReadyAsync();
+        var timeout = alertTimeout ?? TimeSpan.FromSeconds(5);
+
+        var setPriceScript = $$"""
+            (() => {
               const price = document.querySelector('#price');
-              if (price) {
-                price.focus();
-                const proto = window.HTMLInputElement.prototype;
-                const desc = Object.getOwnPropertyDescriptor(proto, 'value');
-                const v = String({{amount}});
-                if (desc && desc.set) desc.set.call(price, v);
-                else price.value = v;
-                price.dispatchEvent(new Event('input', { bubbles: true }));
-                price.dispatchEvent(new Event('keyup', { bubbles: true }));
-                price.dispatchEvent(new Event('change', { bubbles: true }));
-              }
+              if (!price) return 'no-price';
+              price.focus();
+              const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+              const v = String({{amount}});
+              if (desc && desc.set) desc.set.call(price, v);
+              else price.value = v;
+              price.dispatchEvent(new Event('input', { bubbles: true }));
+              price.dispatchEvent(new Event('keyup', { bubbles: true }));
+              price.dispatchEvent(new Event('change', { bubbles: true }));
+              return 'ok';
+            })()
+            """;
 
+        var setRaw = await _webView!.CoreWebView2.ExecuteScriptAsync(setPriceScript);
+        var setResult = UnwrapJsonString(setRaw) ?? setRaw;
+        if (!setResult.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            EmitLog("WARN", $"베팅금액 입력 실패: {setResult}");
+            return false;
+        }
+
+        await Task.Delay(150);
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _betDialogTcs = tcs;
+
+        const string clickSubmitScript = """
+            (() => {
+              function dispatchClick(el) {
+                const opts = { bubbles: true, cancelable: true, view: window };
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+              }
               const submit = document.querySelector('#btnBett');
               if (!submit) return 'no-submit';
               dispatchClick(submit);
@@ -356,9 +529,29 @@ public sealed class LiveGameService
             })()
             """;
 
-        var raw = await _webView!.CoreWebView2.ExecuteScriptAsync(script);
-        var result = UnwrapJsonString(raw) ?? raw;
-        return result.Contains("ok", StringComparison.OrdinalIgnoreCase);
+        var clickRaw = await _webView.CoreWebView2.ExecuteScriptAsync(clickSubmitScript);
+        var clickResult = UnwrapJsonString(clickRaw) ?? clickRaw;
+        if (!clickResult.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            _betDialogTcs = null;
+            EmitLog("WARN", $"베팅하기 클릭 실패: {clickResult}");
+            return false;
+        }
+
+        var completed = await Task.WhenAny(tcs.Task, Task.Delay(timeout));
+        if (completed != tcs.Task)
+        {
+            tcs.TrySetResult(false);
+            if (ReferenceEquals(_betDialogTcs, tcs))
+                _betDialogTcs = null;
+            EmitLog("WARN", $"베팅 alert 대기 타임아웃 ({timeout.TotalSeconds:0}s) — 성공 미확인");
+            return false;
+        }
+
+        if (ReferenceEquals(_betDialogTcs, tcs))
+            _betDialogTcs = null;
+
+        return await tcs.Task;
     }
 
     private async Task MergeParentFlagsAsync(LiveGameSnapshot snap)
@@ -448,6 +641,34 @@ public sealed class LiveGameService
             return raw.Trim('"');
         }
     }
+
+    /// <summary>
+    /// Overrides window.confirm / window.alert so OS dialogs never appear;
+    /// messages are forwarded to C# via chrome.webview.postMessage.
+    /// </summary>
+    private const string DialogHookScript = """
+(() => {
+  try {
+    if (window.__lotusDialogHooked) return;
+    window.__lotusDialogHooked = true;
+
+    function postDialog(kind, message) {
+      try {
+        if (window.chrome && chrome.webview && typeof chrome.webview.postMessage === 'function')
+          chrome.webview.postMessage({ type: 'DIALOG', kind: kind, message: String(message == null ? '' : message) });
+      } catch (_) {}
+    }
+
+    window.confirm = function (msg) {
+      postDialog('confirm', msg);
+      return true;
+    };
+    window.alert = function (msg) {
+      postDialog('alert', msg);
+    };
+  } catch (_) {}
+})();
+""";
 
     /// <summary>
     /// Injected into every document (top + iframes) via DocumentCreated and FrameCreated reinject.

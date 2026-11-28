@@ -11,6 +11,8 @@ public sealed class BettingEngine
     private RoundResult? _pendingRound;
     private BetDecision? _pendingDecision;
     private bool _betPlacedThisRound;
+    /// <summary>After shuffle detect, keep current board; next settle advance becomes 1판.</summary>
+    private bool _nextShoeRoundIsOne;
 
     public BettingSettings Settings { get; private set; } = new();
 
@@ -32,11 +34,43 @@ public sealed class BettingEngine
     public IReadOnlyList<string> Log => _log;
     private readonly List<string> _log = new();
 
+    /// <summary>True while BeginRound ran and SettleHidden/AbortPendingRound has not yet cleared it.</summary>
+    public bool HasUnsettledPending => _pendingRound is { IsSettled: false };
+
+    public int? PendingRoundId => _pendingRound?.RoundId;
+
     public void UpdateSettings(BettingSettings settings)
     {
         settings.Validate();
         Settings = settings;
         LogMsg($"설정 갱신: N={settings.TargetStreakCount}, 단계마무리={settings.IsStepFinishEnabled}/{settings.StepFinishRound}");
+    }
+
+    /// <summary>
+    /// Drop an unsettled BeginRound without history/PnL — used on Stop/timeout when Game Result was missed.
+    /// </summary>
+    public void AbortPendingRound()
+    {
+        if (_pendingRound is null)
+            return;
+        _pendingRound = null;
+        _pendingDecision = null;
+        _betPlacedThisRound = false;
+        LogMsg("미정산 회차 폐기");
+    }
+
+    /// <summary>
+    /// Martingale bankroll gate: abandon current cycle (step→1, Idle) when stake cannot be covered.
+    /// </summary>
+    public void AbandonMartingaleCycle(string reason)
+    {
+        var prev = CurrentStep;
+        CurrentStep = 1;
+        Phase = EnginePhase.Idle;
+        ActiveSide = null;
+        ActiveAxis = null;
+        _pendingDecision = null;
+        LogMsg($"마틴 사이클 포기 (step {prev}→1): {reason}");
     }
 
     /// <summary>
@@ -61,22 +95,38 @@ public sealed class BettingEngine
         CanPlaceBet(CurrentShoeRound, CurrentStep, Settings.StepFinishRound, Settings.IsStepFinishEnabled);
 
     /// <summary>
-    /// Shuffle / manual reset → 1판. Martingale step is preserved.
+    /// Shuffle seen on the current board — keep <see cref="CurrentShoeRound"/>;
+    /// the next board after settle becomes 1판. Martingale step is preserved.
     /// </summary>
     public void OnShuffleDetected()
     {
         var prev = CurrentShoeRound;
-        CurrentShoeRound = 1;
+        _nextShoeRoundIsOne = true;
         ShoeIndex++;
-        LogMsg($"셔플 감지 (이전 {prev}판) → shoe#{ShoeIndex} 1판 (step={CurrentStep} 유지)");
+        LogMsg(
+            $"셔플 감지 (현재 {prev}판 유지) → 다음 판부터 shoe#{ShoeIndex} 1판 (step={CurrentStep} 유지)");
     }
 
     /// <summary>Manual toolbar action: force current board as 1판.</summary>
     public void ResetShoeToRoundOne()
     {
         CurrentShoeRound = 1;
+        _nextShoeRoundIsOne = false;
         ShoeIndex++;
         LogMsg($"수동 슈 리셋 → shoe#{ShoeIndex} 1판 (step={CurrentStep} 유지)");
+    }
+
+    /// <summary>
+    /// Soft reset after max shoe rounds without shuffle detection (not a shuffle event).
+    /// </summary>
+    public void SoftResetShoeWithoutShuffle(int maxRounds = 12)
+    {
+        var prev = Math.Min(CurrentShoeRound, maxRounds);
+        CurrentShoeRound = 1;
+        _nextShoeRoundIsOne = false;
+        ShoeIndex++;
+        LogMsg(
+            $"소프트 리셋 (셔플감지 아님) — {maxRounds}판 만료 후 1판 (이전 {prev}판, shoe#{ShoeIndex}, step={CurrentStep} 유지)");
     }
 
     public void SetShoeRound(int round)
@@ -88,11 +138,19 @@ public sealed class BettingEngine
 
     /// <summary>
     /// Called when the open card is known (betting window 35s~0s).
+    /// <paramref name="availableBalance"/> — when set, stake &gt; balance abandons the martingale cycle.
     /// </summary>
-    public BetDecision BeginRound(int roundId, CardModel openCard)
+    public BetDecision BeginRound(int roundId, CardModel openCard, decimal? availableBalance = null)
     {
         if (_pendingRound is { IsSettled: false })
             throw new InvalidOperationException("이전 회차가 아직 정산되지 않았습니다. SettleHidden을 먼저 호출하세요.");
+
+        // Shuffle was flagged on a prior board that never settled (abort) → this board is 1판
+        if (_nextShoeRoundIsOne)
+        {
+            CurrentShoeRound = 1;
+            _nextShoeRoundIsOne = false;
+        }
 
         var pending = new RoundResult
         {
@@ -104,7 +162,7 @@ public sealed class BettingEngine
         _pendingRound = pending;
         _betPlacedThisRound = false;
 
-        var decision = DecideBet(openCard);
+        var decision = DecideBet(openCard, availableBalance);
         LastDecision = decision;
         _pendingDecision = decision.Place ? decision : null;
         return decision;
@@ -157,8 +215,17 @@ public sealed class BettingEngine
 
         if (shuffleAfter)
             OnShuffleDetected();
+
+        // Deferred shuffle (or shuffleAfter): next board is 1판 instead of ++
+        if (_nextShoeRoundIsOne)
+        {
+            CurrentShoeRound = 1;
+            _nextShoeRoundIsOne = false;
+        }
         else if (CurrentShoeRound == round.ShoeRound)
+        {
             CurrentShoeRound++;
+        }
 
         return result;
     }
@@ -204,9 +271,10 @@ public sealed class BettingEngine
     public IReadOnlyList<CardModel> GetCardStream(CardModel? includeCurrentOpen = null) =>
         CardStreamBuilder.Build(_history, includeCurrentOpen);
 
-    private BetDecision DecideBet(CardModel openCard)
+    private BetDecision DecideBet(CardModel openCard, decimal? availableBalance)
     {
         var shoeRound = CurrentShoeRound;
+        BetDecision decision;
 
         if (Phase == EnginePhase.Active && ActiveSide is not null)
         {
@@ -220,7 +288,7 @@ public sealed class BettingEngine
                 };
             }
 
-            return new BetDecision
+            decision = new BetDecision
             {
                 Place = true,
                 Reason = $"마틴 계속 step={CurrentStep}",
@@ -230,6 +298,7 @@ public sealed class BettingEngine
                 Amount = Settings.AmountForStep(CurrentStep),
                 ShoeRound = shoeRound
             };
+            return ApplyBalanceGate(decision, availableBalance);
         }
 
         if (Settings.EnabledAxes.Count == 0)
@@ -264,7 +333,7 @@ public sealed class BettingEngine
             };
         }
 
-        return new BetDecision
+        decision = new BetDecision
         {
             Place = true,
             Reason = $"신규 진입: {hit.StreakLength}연속 {hit.StreakSide} → {hit.BetSide}",
@@ -274,6 +343,24 @@ public sealed class BettingEngine
             Amount = Settings.AmountForStep(1),
             Pattern = hit,
             ShoeRound = shoeRound
+        };
+        return ApplyBalanceGate(decision, availableBalance);
+    }
+
+    private BetDecision ApplyBalanceGate(BetDecision decision, decimal? availableBalance)
+    {
+        if (!decision.Place || availableBalance is not decimal bal)
+            return decision;
+
+        if (bal >= decision.Amount)
+            return decision;
+
+        AbandonMartingaleCycle($"잔액 부족 ({bal:N0} < {decision.Amount:N0})");
+        return new BetDecision
+        {
+            Place = false,
+            Reason = $"잔액 부족 — 베팅 포기, 단계 초기화 ({bal:N0} < {decision.Amount:N0})",
+            ShoeRound = decision.ShoeRound
         };
     }
 
