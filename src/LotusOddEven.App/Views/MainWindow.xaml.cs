@@ -30,6 +30,15 @@ public partial class MainWindow : Window
         _vm = vm;
         DataContext = vm;
         vm.AttachWebView(GameWebView);
+
+        // App-server keep-alive (Biking StartKA)
+        try
+        {
+            var ka = new MainKeepAliveSource(vm);
+            App.AppServer.KeepAliveFailed += OnAppKeepAliveFailed;
+            App.AppServer.StartKeepAlive(ka);
+        }
+        catch { /* AppServer may be null in designer */ }
         vm.PropertyChanged += async (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.IsRoiSelecting))
@@ -49,6 +58,15 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => UpdateSavedRoiOutline();
 
         UpdateMaximizeRestoreIcon();
+        Closed += (_, _) =>
+        {
+            try
+            {
+                App.AppServer.KeepAliveFailed -= OnAppKeepAliveFailed;
+                App.AppServer.StopKeepAlive();
+            }
+            catch { /* ignore */ }
+        };
 
         Loaded += async (_, _) =>
         {
@@ -358,6 +376,30 @@ public partial class MainWindow : Window
     }
 
     #region Win32 maximize work-area
+
+    private void OnAppKeepAliveFailed(AppServerResult result)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            var detail = AppServerClient.Describe(result);
+
+            // 네트워크/서버 일시 오류 — 팝업 없이 로그만 (20초 KeepAlive 스팸 방지)
+            if (result is AppServerResult.CannotConnect or AppServerResult.InvalidServer)
+            {
+                _vm?.LogExternal($"앱서버 KeepAlive: {detail} (code={(int)result})", "경고");
+                return;
+            }
+
+            MessageBox.Show(this,
+                detail,
+                "세션",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+
+            if (result is AppServerResult.UsageExpired or AppServerResult.UserBlocked)
+                Close();
+        });
+    }
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);

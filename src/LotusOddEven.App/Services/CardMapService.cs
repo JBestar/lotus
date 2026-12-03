@@ -13,7 +13,7 @@ public sealed class CardMapEntry
 }
 
 /// <summary>
-/// Persists SVG fingerprint → rank/suit mappings under %AppData%/LotusOddEven/card_map.json.
+/// Persists SVG fingerprint → rank/suit mappings under the project appdata folder.
 /// </summary>
 public sealed class CardMapService
 {
@@ -29,11 +29,7 @@ public sealed class CardMapService
 
     public CardMapService()
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "LotusOddEven");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "card_map.json");
+        _path = Path.Combine(AppStorage.DirectoryPath, "card_map.json");
         Load();
     }
 

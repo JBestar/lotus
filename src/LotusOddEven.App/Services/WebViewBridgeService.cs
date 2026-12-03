@@ -188,36 +188,66 @@ public sealed class WebViewBridgeService
                     border-radius: 3px;
                   }
                 `;
-                document.head.appendChild(style);
+                (document.head || document.documentElement).appendChild(style);
               }
 
-              const roundMark = new Set([{{roundCsv}}].filter(n => Number.isFinite(n)));
-              const indexMark = new Set([{{indexCsv}}].filter(n => Number.isFinite(n)));
+              // Persist wanted ids so Vue re-renders (esp. mn102 play.lotusgm) keep the mark.
+              window.__lotusShoeWantRounds = [{{roundCsv}}].filter(n => Number.isFinite(n));
+              window.__lotusShoeWantIndex = [{{indexCsv}}].filter(n => Number.isFinite(n));
+              window.__lotusShoeSel = '{{sel}}';
 
-              const nodes = [];
-              for (const part of '{{sel}}'.split(',')) {
-                document.querySelectorAll(part.trim()).forEach(el => nodes.push(el));
-              }
+              function applyLotusShoeMarks() {
+                const roundMark = new Set(window.__lotusShoeWantRounds || []);
+                const indexMark = new Set(window.__lotusShoeWantIndex || []);
+                const sel = window.__lotusShoeSel || '{{sel}}';
+                const nodes = [];
+                for (const part of sel.split(',')) {
+                  const p = part.trim();
+                  if (!p) continue;
+                  document.querySelectorAll(p).forEach(el => nodes.push(el));
+                }
 
-              document.querySelectorAll('.lotus-shoe-start').forEach(el => el.classList.remove('lotus-shoe-start'));
+                document.querySelectorAll('.lotus-shoe-start').forEach(el => el.classList.remove('lotus-shoe-start'));
 
-              if (roundMark.size > 0) {
-                let marked = 0;
-                nodes.forEach(el => {
-                  const t = (el.textContent || '').replace(/\D/g, '');
-                  if (!t) return;
-                  const n = parseInt(t, 10);
-                  if (!roundMark.has(n)) return;
-                  el.classList.add('lotus-shoe-start');
-                  marked++;
+                if (roundMark.size > 0) {
+                  let marked = 0;
+                  nodes.forEach(el => {
+                    const t = (el.textContent || '').replace(/\D/g, '');
+                    if (!t) return;
+                    const n = parseInt(t, 10);
+                    if (!roundMark.has(n)) return;
+                    el.classList.add('lotus-shoe-start');
+                    marked++;
+                  });
+                  return marked;
+                }
+
+                nodes.forEach((el, i) => {
+                  if (indexMark.has(i)) el.classList.add('lotus-shoe-start');
                 });
-                return marked;
+                return nodes.length;
               }
 
-              nodes.forEach((el, i) => {
-                if (indexMark.has(i)) el.classList.add('lotus-shoe-start');
-              });
-              return nodes.length;
+              window.__lotusApplyShoeMarks = applyLotusShoeMarks;
+              const marked = applyLotusShoeMarks();
+
+              // Re-apply when road map DOM is rebuilt (mn102 Vue). No visual change when DOM is stable.
+              if (!window.__lotusShoeObserverInstalled && typeof MutationObserver !== 'undefined') {
+                window.__lotusShoeObserverInstalled = true;
+                let scheduled = false;
+                const obs = new MutationObserver(() => {
+                  if (scheduled) return;
+                  scheduled = true;
+                  requestAnimationFrame(() => {
+                    scheduled = false;
+                    try { applyLotusShoeMarks(); } catch (_) {}
+                  });
+                });
+                const root = document.querySelector('.road-container') || document.body || document.documentElement;
+                if (root) obs.observe(root, { childList: true, subtree: true, characterData: true });
+              }
+
+              return marked;
             })();
             """;
     }

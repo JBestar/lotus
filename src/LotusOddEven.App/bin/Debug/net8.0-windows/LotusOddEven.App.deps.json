@@ -23,7 +23,8 @@
         "runtime": {
           "lib/net8.0/CommunityToolkit.Mvvm.dll": {
             "assemblyVersion": "8.4.0.0",
-            "fileVersion": "8.4.2.1"
+            "fileVersion": "8.4.2.1",
+            "localPath": "CommunityToolkit.Mvvm.dll"
           }
         }
       },
@@ -32,17 +33,20 @@
           "runtimes/win-arm64/native/WebView2Loader.dll": {
             "rid": "win-arm64",
             "assetType": "native",
-            "fileVersion": "1.0.4370.26"
+            "fileVersion": "1.0.4370.26",
+            "localPath": "runtimes/win-arm64/native/WebView2Loader.dll"
           },
           "runtimes/win-x64/native/WebView2Loader.dll": {
             "rid": "win-x64",
             "assetType": "native",
-            "fileVersion": "1.0.4370.26"
+            "fileVersion": "1.0.4370.26",
+            "localPath": "runtimes/win-x64/native/WebView2Loader.dll"
           },
           "runtimes/win-x86/native/WebView2Loader.dll": {
             "rid": "win-x86",
             "assetType": "native",
-            "fileVersion": "1.0.4370.26"
+            "fileVersion": "1.0.4370.26",
+            "localPath": "runtimes/win-x86/native/WebView2Loader.dll"
           }
         }
       },

@@ -69,7 +69,7 @@ public partial class EditAlgorithmViewModel : ObservableObject
             Name = ProfileName.Trim(),
             Algorithm = Algorithm,
             IsBuiltIn = ProfileName.Trim() == "표준",
-            Amounts = Steps.OrderBy(s => s.Step).Select(s => s.Amount).Where(a => a > 0).ToList()
+            Amounts = Steps.OrderBy(s => s.Step).Select(s => s.Amount).ToList()
         };
     }
 

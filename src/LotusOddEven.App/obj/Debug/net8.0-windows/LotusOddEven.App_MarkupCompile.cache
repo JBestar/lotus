@@ -1,5 +1,5 @@
 ﻿LotusOddEven.App
-1.0.0.0
+1.0.0.1
 
 winexe
 C#
@@ -10,11 +10,11 @@ none
 false
 TRACE;DEBUG;NET;NET8_0;NETCOREAPP;WINDOWS;WINDOWS7_0;NET5_0_OR_GREATER;NET6_0_OR_GREATER;NET7_0_OR_GREATER;NET8_0_OR_GREATER;NETCOREAPP1_0_OR_GREATER;NETCOREAPP1_1_OR_GREATER;NETCOREAPP2_0_OR_GREATER;NETCOREAPP2_1_OR_GREATER;NETCOREAPP2_2_OR_GREATER;NETCOREAPP3_0_OR_GREATER;NETCOREAPP3_1_OR_GREATER;WINDOWS7_0_OR_GREATER
 E:\Lotus\src\LotusOddEven.App\App.xaml
-447173067
+6-451838725
 3-63267471
-25578976475
+3365161268
 2031140519451
-Views\CardLearnWindow.xaml;Views\EditAlgorithmWindow.xaml;Views\MainWindow.xaml;Views\PasswordPromptWindow.xaml;
+Views\CardLearnWindow.xaml;Views\EditAlgorithmWindow.xaml;Views\LoginWindow.xaml;Views\MainWindow.xaml;Views\PasswordPromptWindow.xaml;Views\UpdateWindow.xaml;
 
 True
 

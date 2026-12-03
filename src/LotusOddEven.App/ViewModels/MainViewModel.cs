@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using System.Globalization;
@@ -46,12 +47,22 @@ public partial class MainViewModel : ObservableObject
     private int _timerSyncedSeconds;
     private int _openMissingPolls;
     private DateTime _lastOpenMissingLog = DateTime.MinValue;
-    private DateTime _lastRoiDebugLog = DateTime.MinValue;
+    // private DateTime _lastRoiDebugLog = DateTime.MinValue; // ROI 캡처 로그 삭제
     private bool _awaitingFirstShuffle = true;
     private int? _prevParentBettingSeconds;
     private string? _sessionLogPath;
     private readonly object _sessionLogGate = new();
-    private const int MaxShoeRoundsBeforeSoftReset = 12;
+    /// <summary>After manual 셔플확인, auto-wrap to 1판 once shoe exceeds this board (11판 셔플로 간주).</summary>
+    private const int MaxShoeRoundsBeforeSoftReset = 11;
+    // --- 셔플교정/자동확정 게이트 (수동 셔플확인으로 대체 — 비활성 유지) ---
+    /// <summary>Board number used to learn / arm the confirm gate (연속 2회 @11판).</summary>
+    private const int ShuffleConfirmLearnRound = 11;
+    /// <summary>After gate is ready, only detections at this board or higher become 확정.</summary>
+    private const int ShuffleConfirmMinRound = 11;
+    private bool _shuffleConfirmGateReady;
+    private int _shuffleDetectStreakAt11;
+    /// <summary>After a shuffle detect, temporarily enable 「셔플 샷 보관」 to arm the confirm gate.</summary>
+    private bool _offerConfirmShuffleShot;
     private bool _markNextRoundAsShoeStart;
     private const int AwaitingHiddenTimeoutSeconds = 60;
     private const int BalanceWatchIntervalSeconds = 2;
@@ -67,6 +78,8 @@ public partial class MainViewModel : ObservableObject
     private int? _lastShuffleUiRoundId;
     private readonly List<int> _shoeStartRoundIds = new();
     private readonly HashSet<int> _shoeStartRoundsMarked = new();
+    /// <summary>Rising-edge detect for 「적특」 void rows (avoid sticky void aborting next round).</summary>
+    private bool _prevResultVoid;
 
     public MainViewModel(WebViewBridgeService bridge, WebViewAutomationService automation)
     {
@@ -76,6 +89,7 @@ public partial class MainViewModel : ObservableObject
         _stateMachine.Log += OnStateMachineLog;
         _stateMachine.StateChanged += OnStateMachineStateChanged;
         _stateMachine.CompletedOrStopped += OnStateMachineStopped;
+        _stateMachine.CropDiagnostics += OnMn102CropDiagnostics;
 
         _allProfiles = _catalog.LoadOrCreateDefaults();
 
@@ -88,10 +102,7 @@ public partial class MainViewModel : ObservableObject
         SiteDomains = new ObservableCollection<string>
         {
             "sho-005.com",
-            "mn102.com",
-            "lotuscasino.com",
-            "lotus-game.com",
-            "localhost"
+            "mn102.com"
         };
 
         SelectedAlgorithm = BettingAlgorithmKind.Martingale;
@@ -123,13 +134,15 @@ public partial class MainViewModel : ObservableObject
 
         AddLog("프로그램 준비 완료. 수동 로그인 → 미니게임 → 로터스홀짝 진입 후 [시작]을 누르세요.", "시스템");
         AddLog($"카드맵 {_cardMap.Count}장 로드", "시스템");
-        AddLog(_shuffle.IsFullyCalibrated
-            ? "셔플 교정 로드됨 (보통/셔플/톱뷰)"
-            : _shuffle.IsCalibrated
-                ? "셔플 교정 부분 로드 — 톱뷰 보관을 추가하면 오탐을 줄입니다"
-                : "셔플 교정 필요: 보통(슈)/셔플(빈판)/톱뷰", "교정");
+        // 셔플교정 UI 비활성 — 수동 [셔플확인]으로 다음판→1 확정
+        // AddLog(_shuffle.IsFullyCalibrated
+        //     ? "셔플 교정 로드됨 (보통/셔플/톱뷰)"
+        //     : _shuffle.IsCalibrated
+        //         ? "셔플 교정 부분 로드 — 톱뷰 보관을 추가하면 오탐을 줄입니다"
+        //         : "셔플 교정 필요: 보통(슈)/셔플(빈판)/톱뷰", "교정");
+        AddLog("셔플은 [셔플확인] 버튼으로 확정합니다. 확정 후 11판마다 자동으로 1판 순환합니다.", "시스템");
         AddLog($"세션 로그 경로: {ResolveProjectLogsDirectory()}", "디버그", showInUi: false);
-        RefreshCalibButtonTexts();
+        // RefreshCalibButtonTexts();
     }
 
     public ObservableCollection<BettingAlgorithmKind> AlgorithmOptions { get; }
@@ -139,7 +152,7 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<LogEntry> Logs { get; }
     public ObservableCollection<string> SiteDomains { get; }
 
-    [ObservableProperty] private string _appTitle = "LOTUS 홀짝 매니저 v1.3.5";
+    [ObservableProperty] private string _appTitle = $"LOTUS 홀짝 매니저 v{FormatFourPartVersion()}";
     [ObservableProperty] private string _elapsedText = "00:00:00";
     [ObservableProperty] private string _addressUrl = "https://www.google.com";
 
@@ -171,46 +184,27 @@ public partial class MainViewModel : ObservableObject
     private bool _isRoiSelecting;
     private const string ShuffleCalibPassword = "1235";
 
-    /// <summary>Password-gated shuffle ROI calibration mode (default off).</summary>
+    /// <summary>Password-gated shuffle ROI calibration mode (default off). 셔플교정 UI 비활성.</summary>
     public bool IsShuffleCalibrating
     {
         get => _isShuffleCalibrating;
         set
         {
-            if (value == _isShuffleCalibrating)
-                return;
-
+            // 셔플교정 체크박스 비활성 — 수동 셔플확인 플로우만 사용
+            // 원본:
+            // if (value == _isShuffleCalibrating) return;
+            // if (value && !TryUnlockShuffleCalibration()) { OnPropertyChanged(...); return; }
+            // ApplyShuffleCalibrating(value);
             if (value)
             {
-                if (!TryUnlockShuffleCalibration())
-                {
-                    // Keep unchecked in UI
-                    OnPropertyChanged(nameof(IsShuffleCalibrating));
-                    return;
-                }
-            }
-
-            if (!SetProperty(ref _isShuffleCalibrating, value))
+                // Force checkbox to stay unchecked if somehow bound again
+                OnPropertyChanged(nameof(IsShuffleCalibrating));
                 return;
-
-            if (value)
-            {
-                IsRoiSelecting = false;
-                AddLog("셔플교정 ON — [영역]/[보통 샷]/[톱뷰 샷]/[셔플 샷]으로 보관/갱신하세요.", "교정");
-            }
-            else
-            {
-                IsRoiSelecting = false;
-                AddLog("셔플교정 OFF (보관된 샘플 유지)", "교정");
-                AddLog(
-                    $"교정 상태 영역={_shuffle.HasUserRoi}, 보통={_shuffle.HasNormalSample}, " +
-                    $"톱뷰={_shuffle.HasTopSample}, 셔플={_shuffle.HasShuffleSample}",
-                    "디버그", showInUi: false);
             }
 
-            OnPropertyChanged(nameof(ShowRoiOutline));
-            RefreshCalibButtonTexts();
-            NotifyShuffleCalibCommands();
+            if (!_isShuffleCalibrating)
+                return;
+            ApplyShuffleCalibrating(false);
         }
     }
 
@@ -274,6 +268,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>보유금액 captured on Start sync; Profit = Balance − this.</summary>
     private decimal? _balanceBaseline;
 
+    /// <summary>Session baseline for app-server ActiveKeep.</summary>
+    public decimal? GetBalanceBaseline() => _balanceBaseline;
+
     public void AttachWebView(WebView2 webView)
     {
         _webView = webView;
@@ -292,12 +289,12 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Ensure push-watch script is registered (call before first Navigate).</summary>
     public Task EnsureLiveWatchAsync() => _live.EnsureReadyAsync();
 
-    private bool TryUnlockShuffleCalibration()
+    private bool TryUnlockShuffleCalibration(string? guidance = null)
     {
         bool? ok = false;
         Application.Current?.Dispatcher.Invoke(() =>
         {
-            var dlg = new PasswordPromptWindow
+            var dlg = new PasswordPromptWindow(guidance)
             {
                 Owner = Application.Current.MainWindow
             };
@@ -313,11 +310,45 @@ public partial class MainViewModel : ObservableObject
         return ok == true;
     }
 
-    private bool CanSaveShuffleCalibSample() =>
-        _isShuffleCalibrating && !_isRoiSelecting && _shuffle.HasUserRoi && _webView is not null;
+    private void ApplyShuffleCalibrating(bool value)
+    {
+        if (!SetProperty(ref _isShuffleCalibrating, value))
+        {
+            OnPropertyChanged(nameof(IsShuffleCalibrating));
+            return;
+        }
 
-    private bool CanBeginRoiSelection() =>
-        _isShuffleCalibrating && !_isRoiSelecting;
+        if (value)
+        {
+            IsRoiSelecting = false;
+            AddLog("셔플교정 ON — [영역]/[보통 샷]/[톱뷰 샷]/[셔플 샷]으로 보관/갱신하세요.", "교정");
+        }
+        else
+        {
+            IsRoiSelecting = false;
+            AddLog("셔플교정 OFF (보관된 샘플 유지)", "교정");
+            AddLog(
+                $"교정 상태 영역={_shuffle.HasUserRoi}, 보통={_shuffle.HasNormalSample}, " +
+                $"톱뷰={_shuffle.HasTopSample}, 셔플={_shuffle.HasShuffleSample}",
+                "디버그", showInUi: false);
+        }
+
+        OnPropertyChanged(nameof(IsShuffleCalibrating));
+        OnPropertyChanged(nameof(ShowRoiOutline));
+        RefreshCalibButtonTexts();
+        NotifyShuffleCalibCommands();
+    }
+
+    // 셔플교정 샘플/영역 커맨드 비활성 (UI 주석 처리)
+    private bool CanSaveNormalOrTopSample() => false;
+        // _isShuffleCalibrating && !_isRoiSelecting && _shuffle.HasUserRoi && _webView is not null;
+
+    private bool CanSaveShuffleCalibSample() => false;
+        // CanSaveNormalOrTopSample()
+        // || (_offerConfirmShuffleShot && !_isRoiSelecting && _shuffle.HasUserRoi && _webView is not null);
+
+    private bool CanBeginRoiSelection() => false;
+        // _isShuffleCalibrating && !_isRoiSelecting;
 
     [RelayCommand(CanExecute = nameof(CanBeginRoiSelection))]
     private void BeginRoiSelection()
@@ -357,7 +388,7 @@ public partial class MainViewModel : ObservableObject
         AddLog("영역 선택 취소", "교정");
     }
 
-    [RelayCommand(CanExecute = nameof(CanSaveShuffleCalibSample))]
+    [RelayCommand(CanExecute = nameof(CanSaveNormalOrTopSample))]
     private async Task SaveNormalShuffleSampleAsync()
     {
         if (_webView is null)
@@ -396,6 +427,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        var armGateFromOffer = _offerConfirmShuffleShot;
         try
         {
             var sample = await _shuffle.SampleRoiAsync(_webView);
@@ -410,6 +442,11 @@ public partial class MainViewModel : ObservableObject
             AddLog("셔플 샷 보관/갱신 완료", "교정");
             AddLog($"셔플 샷 — {msg}", "디버그", showInUi: false);
             LogCalibrationProgress();
+
+            if (armGateFromOffer)
+                ArmShuffleConfirmGate("셔플 샷 보관");
+
+            SetOfferConfirmShuffleShot(false);
         }
         catch (Exception ex)
         {
@@ -417,7 +454,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanSaveShuffleCalibSample))]
+    [RelayCommand(CanExecute = nameof(CanSaveNormalOrTopSample))]
     private async Task SaveTopViewSampleAsync()
     {
         if (_webView is null)
@@ -463,8 +500,12 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSiteDomainChanged(string value)
     {
-        if (!string.IsNullOrWhiteSpace(value))
-            AddressUrl = WebViewAutomationService.NormalizeUrl(value);
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+        AddressUrl = WebViewAutomationService.NormalizeUrl(value);
+        // 콤보 선택 시 WebView 이동 (시작 전·WebView 연결 후만)
+        if (_webView is not null && !IsBotRunning)
+            _ = NavigateAsync();
     }
 
     partial void OnSelectedAlgorithmChanged(BettingAlgorithmKind value)
@@ -514,16 +555,78 @@ public partial class MainViewModel : ObservableObject
         _ = RefreshShoeOverlayAsync();
     }
 
+    /// <summary>
+    /// 유저 수동 셔플확인 — 확인 팝업 후 이번 회차를 1판으로 초기화하고 로드맵에 테두리를 그린다.
+    /// 이후 11판마다 자동 1판 순환.
+    /// </summary>
+    [RelayCommand]
+    private void ConfirmShuffleManual()
+    {
+        var confirmed = false;
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            var result = MessageBox.Show(
+                Application.Current.MainWindow,
+                "셔플을 확인하시겠습니까?\n이번 회차를 1판으로 초기화합니다.",
+                "셔플확인",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            confirmed = result == MessageBoxResult.Yes;
+        });
+        if (!confirmed)
+            return;
+
+        var roundLabel = CurrentRoundId > 0 ? $"{CurrentRoundId}회차" : "회차 ?";
+        var wasAwaiting = _awaitingFirstShuffle;
+        _awaitingFirstShuffle = false;
+        _engine.ResetCurrentRoundAsShoeStart();
+
+        var markRound = _engine.PendingRoundId is int pendingId && pendingId > 0
+            ? pendingId
+            : CurrentRoundId;
+        if (markRound > 0)
+        {
+            _markNextRoundAsShoeStart = false;
+            if (!_shoeStartRoundIds.Contains(markRound))
+                _shoeStartRoundIds.Add(markRound);
+            _shoeStartRoundsMarked.Remove(markRound);
+            _ = WaitAndMarkShoeStartAsync(markRound);
+        }
+        else
+        {
+            _markNextRoundAsShoeStart = true;
+        }
+
+        AddLog(
+            wasAwaiting
+                ? $"셔플확정 (첫) · {roundLabel} · 이번 회차 1판"
+                : $"셔플확정 · {roundLabel} · 이번 회차 1판",
+            "셔플확정");
+        RefreshStatusFromEngine();
+    }
+
     /// <summary>Show Start when idle or paused.</summary>
     public bool IsStartVisible => !IsBotRunning || IsPaused;
 
     /// <summary>Show Pause only while actively running.</summary>
     public bool IsPauseVisible => IsBotRunning && !IsPaused;
 
+    /// <summary>Domain combo enabled only while bot is stopped.</summary>
+    public bool IsSiteDomainEnabled => !IsBotRunning;
+
+    private bool IsMn102Site =>
+        !string.IsNullOrWhiteSpace(SiteDomain)
+        && SiteDomain.Contains("mn102", StringComparison.OrdinalIgnoreCase);
+
+    private DateTime _lastMn102ShoeOverlayRefresh = DateTime.MinValue;
+    private DateTime _lastMn102CropMaintain = DateTime.MinValue;
+    private string? _lastMn102CropDiagKey;
+
     partial void OnIsBotRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(IsStartVisible));
         OnPropertyChanged(nameof(IsPauseVisible));
+        OnPropertyChanged(nameof(IsSiteDomainEnabled));
         StopBotCommand.NotifyCanExecuteChanged();
     }
 
@@ -547,6 +650,22 @@ public partial class MainViewModel : ObservableObject
         if (_stateMachine.IsRunning)
             return;
 
+        // 셔플교정 필수 체크 비활성 — 수동 [셔플확인]으로 첫 슈 시작
+        // if (!_shuffle.IsCalibrated)
+        // {
+        //     const string guidance =
+        //         "셔플 교정 자료(보통 샷·셔플 샷)가 없어 셔플을 판정할 수 없습니다.\n\n" +
+        //         "암호 입력 후 교정 모드에서 [영역]/[보통 샷]/[셔플 샷]을 보관해 주세요.\n" +
+        //         "(톱뷰 샷은 오탐 감소에 권장됩니다.)";
+        //     if (!TryUnlockShuffleCalibration(guidance))
+        //     {
+        //         AddLog("셔플교정 자료 없음 — 시작 취소", "경고");
+        //         return;
+        //     }
+        //
+        //     ApplyShuffleCalibrating(true);
+        // }
+
         BeginSessionLog();
         IsPaused = false;
         IsBotRunning = true;
@@ -554,6 +673,7 @@ public partial class MainViewModel : ObservableObject
         PhaseText = BotState.Running.ToString();
         _awaitingFirstShuffle = true;
         _prevParentBettingSeconds = null;
+        _prevResultVoid = false;
         ClearRoundAwaitState();
         ClearPendingSettleFields();
         StopBalanceWatch();
@@ -561,6 +681,7 @@ public partial class MainViewModel : ObservableObject
             _engine.AbortPendingRound();
         _lastShuffleUiRoundId = null;
         _markNextRoundAsShoeStart = false;
+        ResetShuffleConfirmGate("시작");
         _shoeStartRoundIds.Clear();
         _shoeStartRoundsMarked.Clear();
         CurrentShoeText = "-판";
@@ -570,7 +691,7 @@ public partial class MainViewModel : ObservableObject
         PurchaseRemainingTimeText = "--:--";
         AddLog("자동 시작", "운영");
         AddLog($"세션 로그: {_sessionLogPath ?? "(생성 실패)"}", "디버그", showInUi: false);
-        AddLog("첫 셔플 감지 전까지 자동베팅 보류", "운영");
+        AddLog("첫 [셔플확인] 전까지 자동베팅 보류", "운영");
 
         try
         {
@@ -593,7 +714,11 @@ public partial class MainViewModel : ObservableObject
         _shuffle.ResetShoeGate();
         _openMissingPolls = 0;
         _lastOpenMissingLog = DateTime.MinValue;
-        _stateMachine.Start();
+        _lastMn102CropDiagKey = null;
+        var (cssW, cssH) = _automation.GetViewportCssSize();
+        if (IsMn102Site)
+            AddLog($"mn102 크롭 시작 wpf={cssW:0}x{cssH:0}", "디버그", showInUi: false);
+        _stateMachine.Start(IsMn102Site, cssW, cssH);
         _pollTimer.Start();
         if (!_live.HasRecentGamePush(TimeSpan.FromSeconds(15)))
             AddLog("게임 프레임 대기 중 — 로터스홀짝 진입 후 새로고침하세요.", "경고");
@@ -621,6 +746,9 @@ public partial class MainViewModel : ObservableObject
         StopBalanceWatch();
         if (_engine.HasUnsettledPending)
             _engine.AbortPendingRound();
+        ResetShuffleConfirmGate("정지");
+        if (IsMn102Site)
+            _live.SetShoeWantRounds(Array.Empty<int>());
         PhaseText = BotState.Standby.ToString();
         AddLog("정지", "운영");
     }
@@ -676,6 +804,14 @@ public partial class MainViewModel : ObservableObject
             raw = await _automation.GetTextAsync(SiteSelectors.BalanceAmountFallback);
             if (!string.IsNullOrWhiteSpace(raw) && !logOnlyOnChange)
                 AddLog($"카트 보유금 없음 → 헤더 mb_point 사용: '{raw}'", "디버그", showInUi: false);
+        }
+
+        // mn102.com — 보유머니 .money-color
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            raw = await _automation.GetTextAsync(SiteSelectors.BalanceAmountMn102);
+            if (!string.IsNullOrWhiteSpace(raw) && !logOnlyOnChange)
+                AddLog($"보유금 mn102 money-color 사용: '{raw}'", "디버그", showInUi: false);
         }
 
         if (string.IsNullOrWhiteSpace(raw))
@@ -760,6 +896,31 @@ public partial class MainViewModel : ObservableObject
                  || message.Contains("오류", StringComparison.Ordinal)
                  || message.Contains("로그인", StringComparison.Ordinal);
         AddLog($"[{state}] {message}", ui ? "운영" : "디버그", showInUi: ui);
+    }
+
+    /// <summary>mn102 crop diagnostics → session log file only (dedupe identical lines).</summary>
+    private void OnMn102CropDiagnostics(string diagnostics)
+    {
+        if (string.IsNullOrWhiteSpace(diagnostics))
+            return;
+        // Dedupe noisy maintain loop: log when key metrics change
+        var key = diagnostics;
+        var scaleIdx = diagnostics.IndexOf("scale=", StringComparison.Ordinal);
+        if (scaleIdx >= 0)
+        {
+            var end = diagnostics.IndexOf(' ', scaleIdx + 6);
+            var oxIdx = diagnostics.IndexOf("ox=", StringComparison.Ordinal);
+            var pathIdx = diagnostics.IndexOf("path=", StringComparison.Ordinal);
+            key =
+                (pathIdx >= 0 ? diagnostics.Substring(pathIdx, Math.Min(24, diagnostics.Length - pathIdx)) : "") + "|" +
+                (scaleIdx >= 0 ? diagnostics.Substring(scaleIdx, end > scaleIdx ? end - scaleIdx : 16) : "") + "|" +
+                (oxIdx >= 0 ? diagnostics.Substring(oxIdx, Math.Min(20, diagnostics.Length - oxIdx)) : "");
+        }
+
+        if (string.Equals(key, _lastMn102CropDiagKey, StringComparison.Ordinal))
+            return;
+        _lastMn102CropDiagKey = key;
+        AddLog(diagnostics, "디버그", showInUi: false);
     }
 
     private void OnStateMachineStateChanged(BotState state)
@@ -905,7 +1066,7 @@ public partial class MainViewModel : ObservableObject
 
         if (decision.Place)
         {
-            NextBetText = decision.Side?.ToString() ?? "-";
+            NextBetText = decision.Side?.ToKorean() ?? "-";
             AddLog($"[시뮬] 베팅: {decision.Reason} / {decision.Side} {decision.Amount:N0}", "베팅");
             TotalWagered += decision.Amount;
         }
@@ -960,19 +1121,24 @@ public partial class MainViewModel : ObservableObject
                 return;
 
             // Stuck latch (e.g. minimize missed Game Result) → force-clear after timeout
+            // Game Result 없는 회차: 판수(++ )하지 않고 폐기
             if (_awaitingHidden
                 && _awaitingHiddenSinceUtc is DateTime since
                 && (DateTime.UtcNow - since).TotalSeconds >= AwaitingHiddenTimeoutSeconds)
             {
+                var timedOutRound = _lastHandledRoundId;
+                var shoeBeforeAbort = _engine.CurrentShoeRound;
                 AddLog(
-                    $"히든/결과 대기 타임아웃 ({AwaitingHiddenTimeoutSeconds}초) — 래치 해제 (회차 {_lastHandledRoundId?.ToString() ?? "?"})",
+                    $"히든/결과 대기 타임아웃 ({AwaitingHiddenTimeoutSeconds}초) — 래치 해제 (회차 {timedOutRound?.ToString() ?? "?"})",
                     "경고");
                 ClearRoundAwaitState();
                 ClearPendingSettleFields();
                 if (_engine.HasUnsettledPending)
                 {
-                    _engine.AbortPendingRound();
-                    AddLog("타임아웃 — 미정산 회차 폐기", "디버그", showInUi: false);
+                    _engine.AbortPendingRound(); // CurrentShoeRound 유지 — 결과 없는 회차는 판수 증가 안 함
+                    AddLog(
+                        $"회차 {timedOutRound?.ToString() ?? "?"} 결과 없음 — 판수 유지 ({shoeBeforeAbort}판)",
+                        "운영");
                 }
             }
 
@@ -1006,45 +1172,89 @@ public partial class MainViewModel : ObservableObject
             if (snap.RoundId is int rid)
                 CurrentRoundId = rid;
 
-            // --- Shuffle ROI debug (periodic) + detect ---
-            if (_webView is not null)
+            // mn102 only: Vue/resize가 크롭·로드맵 테두리를 덮어씀 → 주기 재적용 (sho-005 미실행)
+            if (IsMn102Site)
             {
-                var tSec = snap.TimerSeconds;
-                // Always sample ROI every ~2s for debug (even outside detect window / shoe gate)
-                if ((DateTime.Now - _lastRoiDebugLog).TotalSeconds >= 2.0)
+                if ((DateTime.UtcNow - _lastMn102CropMaintain).TotalSeconds >= 1.5)
                 {
-                    _lastRoiDebugLog = DateTime.Now;
+                    _lastMn102CropMaintain = DateTime.UtcNow;
                     try
                     {
-                        var dbg = await _shuffle.SampleRoiAsync(_webView);
-                        var line = _shuffle.FormatRoiDebugLine(dbg, _engine.CurrentShoeRound, tSec);
-                        _shuffle.AppendRoiDebugFile(line);
-                        // ROI debug → session/ROI file only (not UI)
+                        var (cssW, cssH) = _automation.GetViewportCssSize();
+                        var (ok, diag) = await _automation.EnsureMn102LetterboxWithDiagAsync(cssW, cssH);
+                        OnMn102CropDiagnostics(diag + (ok ? "" : " okFlag=false"));
                     }
                     catch (Exception ex)
                     {
-                        var fail = $"[ROI] debug sample error: {ex.Message}";
-                        _shuffle.AppendRoiDebugFile(fail);
-                        AddLog(fail, "디버그", showInUi: false);
+                        AddLog($"mn102 크롭 유지 오류: {ex.Message}", "디버그", showInUi: false);
                     }
                 }
 
-                    if (tSec is int timerForDetect)
+                if (_shoeStartRoundIds.Count > 0
+                    && (DateTime.UtcNow - _lastMn102ShoeOverlayRefresh).TotalSeconds >= 1.5)
+                {
+                    _lastMn102ShoeOverlayRefresh = DateTime.UtcNow;
+                    _ = RefreshShoeOverlayAsync();
+                }
+            }
+
+            // --- Shuffle detect (ROI 주기 캡처/디버그 로그 삭제) ---
+            if (_webView is not null)
+            {
+                var tSec = snap.TimerSeconds;
+                // ROI 캡처 로그 전부 삭제
+                // if ((DateTime.Now - _lastRoiDebugLog).TotalSeconds >= 2.0)
+                // {
+                //     _lastRoiDebugLog = DateTime.Now;
+                //     try
+                //     {
+                //         var dbg = await _shuffle.SampleRoiAsync(_webView);
+                //         var line = _shuffle.FormatRoiDebugLine(dbg, _engine.CurrentShoeRound, tSec);
+                //         _shuffle.AppendRoiDebugFile(line);
+                //     }
+                //     catch (Exception ex)
+                //     {
+                //         var fail = $"[ROI] debug sample error: {ex.Message}";
+                //         _shuffle.AppendRoiDebugFile(fail);
+                //         AddLog(fail, "디버그", showInUi: false);
+                //     }
+                // }
+
+                if (tSec is int timerForDetect)
+                {
+                    var (confirmed, sample) = await _shuffle.TryDetectAsync(
+                        _webView, _engine.CurrentShoeRound, timerForDetect);
+                    if (confirmed)
                     {
-                        var (confirmed, sample) = await _shuffle.TryDetectAsync(
-                            _webView, _engine.CurrentShoeRound, timerForDetect);
-                        if (confirmed)
-                        {
-                            HandleShuffleDetected(sample.Message, snap.RoundId ?? CurrentRoundId);
-                        }
+                        HandleShuffleDetected(sample.Message, snap.RoundId ?? CurrentRoundId);
                     }
+                }
+            }
+
+            // --- 「적특」 void: no Game Result cards — discard pending, do not ++ 판수 ---
+            var resultVoidEdge = snap.ResultVoid && !_prevResultVoid;
+            _prevResultVoid = snap.ResultVoid;
+            if (_awaitingHidden && resultVoidEdge)
+            {
+                var voidRound = _lastHandledRoundId ?? snap.RoundId;
+                var shoeBefore = _engine.CurrentShoeRound;
+                ClearRoundAwaitState();
+                ClearPendingSettleFields();
+                if (_engine.HasUnsettledPending)
+                    _engine.AbortPendingRound();
+                AddLog(
+                    $"회차 {voidRound?.ToString() ?? "?"} 결과 없음(적특) — 판수 유지 ({shoeBefore}판)",
+                    "운영");
+                RefreshStatusFromEngine();
             }
 
             // --- Auto-learn: map pending open SVG fingerprint ← Game Result open cardface ---
             TryAutoLearnFromGameResult(snap);
 
             // --- Settle immediately when Game Result (open+hidden) appears ---
+            // Skip while 「적특」 void row is showing (no real cards)
             if (_awaitingHidden
+                && !snap.ResultVoid
                 && _pendingSettleRoundId is null
                 && snap.ResultRound is int resultRound
                 && (_lastHandledRoundId is null || resultRound == _lastHandledRoundId)
@@ -1108,6 +1318,22 @@ public partial class MainViewModel : ObservableObject
 
                 AddLog(FormatOpenCardKo(openCard), "오픈 카드");
 
+                try
+                {
+                    await SyncBalanceFromPageAsync();
+                }
+                catch (Exception ex)
+                {
+                    AddLog($"베팅 전 보유금액 동기화 실패: {ex.Message}", "경고");
+                }
+
+                if (StopLoss > 0 && Profit is decimal profitBeforeBet && profitBeforeBet <= -StopLoss)
+                {
+                    AddLog($"손절 도달 ({profitBeforeBet:N0}). 베팅 전 포기 · 자동 정지.", "운영");
+                    StopBot();
+                    return;
+                }
+
                 var decision = _engine.BeginRound(roundKey, openCard, Balance);
                 _lastHandledRoundId = roundKey;
                 _lastOpenToken = fp;
@@ -1136,23 +1362,42 @@ public partial class MainViewModel : ObservableObject
                 }
                 else if (decision.Place && decision.Side is not null)
                 {
-                    NextBetText = decision.Side.Value.ToString();
-                    var ok = await _live.PlaceBetAsync(decision.Side.Value, decision.Amount);
-                    if (ok)
+                    NextBetText = decision.Side.Value.ToKorean();
+                    if (decision.Amount <= 0)
                     {
-                        _engine.ConfirmBetPlaced();
-                        TotalWagered += decision.Amount;
-                        AddLog($"{decision.Reason} / {decision.Side} {decision.Amount:N0}", "베팅");
-                        // 사이트 잔액 반영 지연 → 2초 간격 silent poll, 변화 시에만 로그
-                        ArmBalanceWatch();
+                        _engine.ConfirmUnfilledBet();
+                        AddLog(
+                            $"{decision.Reason} / {decision.Side.Value.ToKorean()} 금액 0 — 미체결, 결과 후 단계 반영",
+                            "베팅");
                     }
                     else
                     {
-                        _engine.AbandonMartingaleCycle(
-                            $"베팅 실패 ({decision.Side} {decision.Amount:N0})");
-                        AddLog(
-                            $"베팅 실패 — 관망·단계 초기화 ({decision.Side} {decision.Amount:N0})",
-                            "베팅");
+                        var placed = await _live.PlaceBetAsync(
+                            decision.Side.Value, decision.Amount, mn102Flow: IsMn102Site);
+                        if (placed.Placed)
+                        {
+                            _engine.ConfirmBetPlaced();
+                            TotalWagered += decision.Amount;
+                            AddLog($"{decision.Reason} / {decision.Side.Value.ToKorean()} {decision.Amount:N0}", "베팅");
+                            // 사이트 잔액 반영 지연 → 2초 간격 silent poll, 변화 시에만 로그
+                            ArmBalanceWatch();
+                        }
+                        else if (placed.BelowMinimum)
+                        {
+                            _engine.ConfirmUnfilledBet();
+                            var notice = string.IsNullOrWhiteSpace(placed.Message) ? "" : $" / {placed.Message}";
+                            AddLog(
+                                $"최소금액 미달 — 미체결, 결과 후 단계 반영 ({decision.Side.Value.ToKorean()} {decision.Amount:N0}){notice}",
+                                "베팅");
+                        }
+                        else
+                        {
+                            _engine.AbandonMartingaleCycle(
+                                $"베팅 실패 ({decision.Side} {decision.Amount:N0})");
+                            AddLog(
+                                $"베팅 실패 — 관망·단계 초기화 ({decision.Side.Value.ToKorean()} {decision.Amount:N0})",
+                                "베팅");
+                        }
                     }
                 }
                 else
@@ -1205,7 +1450,20 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            // Road map lives in the game iframe — run on top + tracked frames
+            if (IsMn102Site)
+            {
+                // Push want-rounds into play.lotusgm WatchScript (re-applies every 500ms tick)
+                _live.SetShoeWantRounds(_shoeStartRoundIds);
+                var script = _bridge.BuildShoeStartOverlayScript(
+                    _shoeStartBeadIndices,
+                    _shoeStartRoundIds);
+                var marked = await _live.ApplyShoeOverlayToGameAsync(script);
+                if (marked > 0)
+                    AddLog($"슈 테두리 게임프레임 적용 marked={marked}", "디버그", showInUi: false);
+                return;
+            }
+
+            // sho-005: existing bridge overlay path (unchanged)
             await _bridge.ApplyShoeStartOverlaysAsync(
                 _shoeStartBeadIndices,
                 _shoeStartRoundIds,
@@ -1238,10 +1496,23 @@ public partial class MainViewModel : ObservableObject
             try
             {
                 var marked = await ProbeAndApplyShoeOverlayAsync();
-                if (marked.Contains(target))
+                var painted = !IsMn102Site
+                    || _live.LastShoeMarkedCount > 0;
+                if (marked.Contains(target) && painted)
                 {
                     _shoeStartRoundsMarked.Add(target);
-                    AddLog($"슈 시작 회차 {target} 로드맵 표시", "디버그", showInUi: false);
+                    AddLog(
+                        IsMn102Site
+                            ? $"슈 시작 회차 {target} 로드맵 표시 (marked={_live.LastShoeMarkedCount})"
+                            : $"슈 시작 회차 {target} 로드맵 표시",
+                        "디버그", showInUi: false);
+                    return;
+                }
+
+                if (IsMn102Site && _live.LastShoeMarkedCount > 0)
+                {
+                    _shoeStartRoundsMarked.Add(target);
+                    AddLog($"슈 시작 회차 {target} WatchScript 테두리 확인", "디버그", showInUi: false);
                     return;
                 }
             }
@@ -1265,7 +1536,7 @@ public partial class MainViewModel : ObservableObject
             (() => {
               const want = new Set([{{roundCsv}}].filter(n => Number.isFinite(n)));
               const found = [];
-              const sel = '.road-container .road-h.odd, .road-container .road-h.even, .bead-plate .cell';
+              const sel = '.road-container .road-h.odd, .road-container .road-h.even, .road-container .road-h:not(.odd-head):not(.even-head), .bead-plate .cell';
               const nodes = [];
               for (const part of sel.split(',')) {
                 document.querySelectorAll(part.trim()).forEach(el => nodes.push(el));
@@ -1281,8 +1552,24 @@ public partial class MainViewModel : ObservableObject
             """;
 
         found = await _live.QueryIntArrayEverywhereAsync(probe);
-        if (found.Count > 0)
-            await RefreshShoeOverlayAsync();
+        await RefreshShoeOverlayAsync();
+
+        // mn102: only treat as marked when WatchScript reports painted cells (not probe-only)
+        if (IsMn102Site)
+        {
+            if (_live.LastShoeMarkedCount > 0)
+            {
+                foreach (var id in found)
+                    _shoeStartRoundsMarked.Add(id);
+                // Also accept want-rounds that WatchScript marked even if probe set lagged
+                foreach (var id in _shoeStartRoundIds)
+                {
+                    if (_live.LastShoeMarkedCount > 0)
+                        _shoeStartRoundsMarked.Add(id);
+                }
+            }
+            return found;
+        }
 
         foreach (var id in found)
             _shoeStartRoundsMarked.Add(id);
@@ -1293,6 +1580,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>
     /// Before a new BeginRound: settle stale engine pending from Game Result when possible, else abort.
     /// Prevents "이전 회차가 아직 정산되지 않았습니다" after latch timeout / missed settle.
+    /// Only settles when Game Result roundId matches the pending round — never with stale results.
     /// </summary>
     private void ResolveEnginePendingBeforeNewRound(LiveGameSnapshot snap)
     {
@@ -1300,41 +1588,44 @@ public partial class MainViewModel : ObservableObject
             return;
 
         var pendingId = _engine.PendingRoundId;
-        if (!string.IsNullOrWhiteSpace(snap.ResultHiddenToken)
+        var shoeBefore = _engine.CurrentShoeRound;
+
+        // 해당 회차 Game Result가 명확히 일치할 때만 정산 (stale/적특으로 판수 ++ 금지)
+        if (!snap.ResultVoid
+            && pendingId is int pid
+            && snap.ResultRound is int resultRound
+            && resultRound == pid
+            && !string.IsNullOrWhiteSpace(snap.ResultHiddenToken)
             && !string.IsNullOrWhiteSpace(snap.ResultOpenToken)
             && TryParseCard(snap.ResultHiddenToken!, out var hidden)
             && TryParseCard(snap.ResultOpenToken!, out _))
         {
-            // Only use Game Result when it belongs to the pending round (or round unknown)
-            if (snap.ResultRound is not int resultRound
-                || pendingId is null
-                || resultRound == pendingId)
+            try
             {
-                try
-                {
-                    var pendingIsStart = _engine.CurrentShoeRound == 1;
-                    var settle = _engine.SettleHidden(hidden, shuffleAfter: false);
-                    AddLog($"{settle.Message} (결과 {snap.ResultText})", "정산");
-                    ApplySettleToBalance(settle);
-                    RecordStepStats(settle);
-                    AppendResultDotFromLastHistory(pendingIsStart);
-                    MaybeSoftResetAfterMaxRounds();
-                    _shuffle.ClearFiredLatch();
-                    RefreshStatusFromEngine();
-                    UpdateMartinStepStatuses();
-                    ArmBalanceWatch();
-                    ClearPendingSettleFields();
-                    return;
-                }
-                catch (Exception ex)
-                {
-                    AddLog($"지연 정산 실패: {ex.Message}", "디버그", showInUi: false);
-                }
+                var pendingIsStart = _engine.CurrentShoeRound == 1;
+                var settle = _engine.SettleHidden(hidden, shuffleAfter: false);
+                AddLog($"{settle.Message} (결과 {snap.ResultText})", "정산");
+                ApplySettleToBalance(settle);
+                RecordStepStats(settle);
+                AppendResultDotFromLastHistory(pendingIsStart);
+                MaybeSoftResetAfterMaxRounds();
+                _shuffle.ClearFiredLatch();
+                RefreshStatusFromEngine();
+                UpdateMartinStepStatuses();
+                ArmBalanceWatch();
+                ClearPendingSettleFields();
+                return;
+            }
+            catch (Exception ex)
+            {
+                AddLog($"지연 정산 실패: {ex.Message}", "디버그", showInUi: false);
             }
         }
 
-        _engine.AbortPendingRound();
-        AddLog("미정산 회차 폐기 후 신규 회차 진행", "디버그", showInUi: false);
+        _engine.AbortPendingRound(); // 판수 증가 없음
+        AddLog(
+            $"회차 {pendingId?.ToString() ?? "?"} 결과 없음 — 판수 유지 ({shoeBefore}판), 신규 회차 진행",
+            "운영");
     }
 
     private async Task CompletePendingSettleAsync(int settleRound, string? resultText)
@@ -1448,13 +1739,66 @@ public partial class MainViewModel : ObservableObject
             CurrentShoeRound = _engine.CurrentShoeRound;
             CurrentStep = _engine.CurrentStep;
             CurrentShoeText = $"{CurrentShoeRound}판";
-            CurrentStepText = $"{CurrentStep}단계";
+            CurrentStepText = _engine.Phase == EnginePhase.Active
+                ? $"{CurrentStep}단계"
+                : "-단계";
         }
 
         PhaseText = _engine.Phase == EnginePhase.Active ? "진행중" : "대기";
-        ActiveSideText = _engine.ActiveSide?.ToString() ?? "-";
-        if (_engine.ActiveSide is not null)
-            NextBetText = _engine.ActiveSide.Value.ToString();
+        ActiveSideText = _engine.ActiveSide?.ToKorean() ?? "-";
+        NextBetText = _engine.Phase == EnginePhase.Active && _engine.ActiveSide is BetSide side
+            ? side.ToKorean()
+            : "-";
+    }
+
+    /// <summary>Title-bar version always prints four parts (1.0.0.1).</summary>
+    private static string FormatFourPartVersion()
+    {
+        var asm = typeof(MainViewModel).Assembly;
+        var raw = asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+        if (string.IsNullOrWhiteSpace(raw))
+            raw = asm.GetName().Version?.ToString();
+        raw = (raw ?? "1.0.0.0").Split('+')[0].Trim();
+
+        var parts = raw.Split('.');
+        var nums = new int[4];
+        for (var i = 0; i < nums.Length && i < parts.Length; i++)
+        {
+            if (int.TryParse(parts[i], out var n))
+                nums[i] = n;
+        }
+
+        return $"{nums[0]}.{nums[1]}.{nums[2]}.{nums[3]}";
+    }
+
+    /// <summary>External UI (e.g. KeepAlive) → session/UI log.</summary>
+    public void LogExternal(string message, string category = "시스템") =>
+        AddLog(message, category);
+
+    private void ResetShuffleConfirmGate(string reason)
+    {
+        if (_shuffleConfirmGateReady || _shuffleDetectStreakAt11 > 0)
+            AddLog($"셔플 확정조건 초기화 ({reason})", "디버그", showInUi: false);
+        _shuffleConfirmGateReady = false;
+        _shuffleDetectStreakAt11 = 0;
+        SetOfferConfirmShuffleShot(false);
+    }
+
+    private void ArmShuffleConfirmGate(string reason)
+    {
+        if (_shuffleConfirmGateReady)
+            return;
+        _shuffleConfirmGateReady = true;
+        _shuffleDetectStreakAt11 = 2;
+        AddLog($"셔플 확정조건 확립 ({reason}) — 이후 11판 이상만 다음판→1", "셔플 확정");
+    }
+
+    private void SetOfferConfirmShuffleShot(bool offer)
+    {
+        if (_offerConfirmShuffleShot == offer)
+            return;
+        _offerConfirmShuffleShot = offer;
+        SaveShuffleSampleCommand.NotifyCanExecuteChanged();
     }
 
     private void HandleShuffleDetected(string detail, int? roundId)
@@ -1462,29 +1806,54 @@ public partial class MainViewModel : ObservableObject
         // Same round → ignore repeat detections (fired latch may clear each countdown)
         if (roundId is int rid && _lastShuffleUiRoundId == rid)
         {
-            AddLog($"셔플 중복 무시 (회차 {rid})", "디버그", showInUi: false);
+            // AddLog($"셔플 중복 무시 (회차 {rid})", "디버그", showInUi: false);
             return;
         }
 
-        var wasAwaiting = _awaitingFirstShuffle;
-        _awaitingFirstShuffle = false;
-        // Keep current board number; next board after settle becomes 1판
-        _engine.OnShuffleDetected();
-        _shuffle.NotifyShuffleHandled();
+        // Latch this round so ROI spam does not re-enter every poll
         _lastShuffleUiRoundId = roundId;
-        // Road highlight belongs to the next game round (the new 1판), not this one
-        _markNextRoundAsShoeStart = true;
+        _shuffle.NotifyShuffleHandled();
 
-        var roundLabel = roundId is int r ? $"회차 {r}" : "회차 ?";
-        var board = _engine.CurrentShoeRound;
-        var uiMsg = wasAwaiting
-            ? $"첫 셔플 감지 → {roundLabel} · 현재 {board}판 유지, 다음 판부터 1판/1단계"
-            : $"셔플 감지 → {roundLabel} · 현재 {board}판 유지, 다음 판부터 1판";
-        var hit = $"{uiMsg} ({detail})";
-        _shuffle.AppendRoiDebugFile(hit);
-        AddLog(uiMsg, "셔플 감지");
-        AddLog(hit, "디버그", showInUi: false);
-        RefreshStatusFromEngine();
+        // 셔플 감지 로그 비활성 (판 리셋은 수동 [셔플확인] / 11판 소프트 리셋만)
+        // var board = _engine.CurrentShoeRound;
+        // var roundLabel = roundId is int r ? $"회차 {r}" : "회차 ?";
+        // var detectMsg = $"셔플 감지 → {roundLabel} · 현재 {board}판";
+        // _shuffle.AppendRoiDebugFile($"{detectMsg} ({detail})");
+        // AddLog(detectMsg, "셔플 감지");
+        // AddLog($"{detectMsg} ({detail})", "디버그", showInUi: false);
+        // AddLog("자동 확정 생략 — [셔플확인]을 눌러 다음판→1 로 확정하세요.", "디버그", showInUi: false);
+        _ = detail; // unused while detect logging is disabled
+    }
+
+    /// <summary>
+    /// Gate OFF: every detection resets next board→1; also learn 2× @11 to arm gate.
+    /// Gate ON: only board ≥ 11 resets. Soft-reset/Stop clears via <see cref="ResetShuffleConfirmGate"/>.
+    /// </summary>
+    private bool ShouldApplyShuffleShoeReset(int board)
+    {
+        if (!_shuffleConfirmGateReady)
+        {
+            if (board == ShuffleConfirmLearnRound)
+            {
+                _shuffleDetectStreakAt11++;
+                AddLog(
+                    $"셔플 학습 11판 연속 {_shuffleDetectStreakAt11}/2",
+                    "디버그", showInUi: false);
+                if (_shuffleDetectStreakAt11 >= 2)
+                    ArmShuffleConfirmGate("연속 2회 11판 감지");
+            }
+            else if (_shuffleDetectStreakAt11 > 0)
+            {
+                AddLog(
+                    $"셔플 학습 연속 끊김 ({board}판) — 11판 연속 카운트 리셋",
+                    "디버그", showInUi: false);
+                _shuffleDetectStreakAt11 = 0;
+            }
+
+            return true;
+        }
+
+        return board >= ShuffleConfirmMinRound;
     }
 
     private void MaybeSoftResetAfterMaxRounds()
@@ -1494,12 +1863,15 @@ public partial class MainViewModel : ObservableObject
         if (_engine.CurrentShoeRound <= MaxShoeRoundsBeforeSoftReset)
             return;
 
-        var prev = _engine.CurrentShoeRound;
         _engine.SoftResetShoeWithoutShuffle(MaxShoeRoundsBeforeSoftReset);
         _shuffle.ClearFiredLatch();
-        AddLog(
-            $"소프트 리셋 (셔플감지 아님) — {MaxShoeRoundsBeforeSoftReset}판 만료 → 1판 (이전 {prev}판)",
-            "셔플 감지");
+        // 수동 셔플확인 전까지 11판 순환 유지 — 게이트 초기화하지 않음
+        // ResetShuffleConfirmGate("소프트 리셋");
+        // 다음 BeginRound 회차에 주황 슈스타트 테두리
+        _markNextRoundAsShoeStart = true;
+        var roundLabel = CurrentRoundId > 0 ? $"{CurrentRoundId}회차" : "회차 ?";
+        AddLog($"소프트 리셋 ({roundLabel})", "셔플 감지");
+        RefreshStatusFromEngine();
     }
 
     private void UpdatePurchaseCountdown(int? parentSeconds)
@@ -1507,7 +1879,11 @@ public partial class MainViewModel : ObservableObject
         // Do not clear fired latch every countdown — that re-triggers shuffle UI/logs.
         // Latch clears on board change / after settle / soft-reset.
         if (_prevParentBettingSeconds is > 0 && parentSeconds is 0 or null)
+        {
             AddLog("구매남은시간 종료", "디버그", showInUi: false);
+            // End of betting window → withdraw temporary 「셔플 샷 보관」 offer
+            SetOfferConfirmShuffleShot(false);
+        }
 
         _prevParentBettingSeconds = parentSeconds;
         PurchaseRemainingTimeText = parentSeconds is int s
@@ -1565,7 +1941,7 @@ public partial class MainViewModel : ObservableObject
 
     private void ApplySettleToBalance(SettleResult settle)
     {
-        if (settle.Outcome == BetOutcome.Skip)
+        if (settle.Outcome == BetOutcome.Skip || !settle.StakeAccepted)
             return;
 
         var bal = Balance ?? _balanceBaseline ?? 0;
@@ -1702,14 +2078,22 @@ public partial class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(message))
             return;
 
-        // Betting dialogs → user-facing
+        // 사이트 통보 원문 → 분류 「사이트」
+        if (message.StartsWith("[사이트통보]", StringComparison.Ordinal))
+        {
+            var text = message["[사이트통보]".Length..].Trim();
+            AddLog(string.IsNullOrWhiteSpace(text) ? message : text, "사이트");
+            return;
+        }
+
+        // 사이트 통보(alert/confirm) → 분류 「사이트」, 원문 그대로
         if (message.StartsWith("[다이얼로그/", StringComparison.Ordinal))
         {
             var text = message;
             var idx = message.IndexOf(']');
             if (idx >= 0 && idx + 1 < message.Length)
                 text = message[(idx + 1)..].Trim();
-            AddLog(string.IsNullOrWhiteSpace(text) ? message : text, "메시지");
+            AddLog(string.IsNullOrWhiteSpace(text) ? message : text, "사이트");
             return;
         }
 
@@ -1758,20 +2142,7 @@ public partial class MainViewModel : ObservableObject
         AddLog(message, "디버그", showInUi: false);
     }
 
-    private static string ResolveProjectLogsDirectory()
-    {
-        var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
-        for (var i = 0; i < 10 && dir is not null; i++, dir = dir.Parent)
-        {
-            var hasSrc = Directory.Exists(Path.Combine(dir.FullName, "src"));
-            var hasSlnx = File.Exists(Path.Combine(dir.FullName, "LotusOddEven.slnx"));
-            var hasSln = File.Exists(Path.Combine(dir.FullName, "LotusOddEven.sln"));
-            if (hasSrc || hasSlnx || hasSln)
-                return Path.Combine(dir.FullName, "logs");
-        }
-
-        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
-    }
+    private static string ResolveProjectLogsDirectory() => AppStorage.LogsDirectory;
 
     private void BeginSessionLog()
     {

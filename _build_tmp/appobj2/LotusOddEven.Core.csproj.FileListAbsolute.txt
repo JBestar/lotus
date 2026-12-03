@@ -1,0 +1,14 @@
+E:\Lotus\_build_tmp\appbin2\LotusOddEven.Core.deps.json
+E:\Lotus\_build_tmp\appbin2\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\appbin2\LotusOddEven.Core.pdb
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.csproj.AssemblyReference.cache
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.GeneratedMSBuildEditorConfig.editorconfig
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.AssemblyInfoInputs.cache
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.AssemblyInfo.cs
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.csproj.CoreCompileInputs.cache
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.sourcelink.json
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\appobj2\refint\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\appobj2\LotusOddEven.Core.pdb
+E:\Lotus\_build_tmp\appobj2\ref\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\appobj2\LotusOdd.DC3CE24F.Up2Date

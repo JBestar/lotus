@@ -19,11 +19,7 @@ public sealed class AlgorithmCatalogService
 
     public AlgorithmCatalogService(string? filePath = null)
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LotusOddEven");
-        Directory.CreateDirectory(dir);
-        _filePath = filePath ?? Path.Combine(dir, "algorithm-profiles.json");
+        _filePath = filePath ?? Path.Combine(AppStorage.DirectoryPath, "algorithm-profiles.json");
     }
 
     public List<AlgorithmProfile> LoadOrCreateDefaults()

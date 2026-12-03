@@ -12,6 +12,9 @@ public sealed class BotStateMachineService
     private readonly WebViewAutomationService _web;
     private CancellationTokenSource? _cts;
     private Task? _loop;
+    private bool _mn102Letterbox;
+    private double _cssW;
+    private double _cssH;
 
     public BotStateMachineService(WebViewAutomationService web)
     {
@@ -24,16 +27,24 @@ public sealed class BotStateMachineService
     public event Action<BotState>? StateChanged;
     public event Action? CompletedOrStopped;
 
+    /// <summary>Raised with mn102 crop diagnostics (file log on MainViewModel).</summary>
+    public event Action<string>? CropDiagnostics;
+
     public bool IsRunning => _cts is { IsCancellationRequested: false } && _loop is { IsCompleted: false };
 
     /// <summary>
-    /// Starts Running: crop #game_iframe and enter the monitor loop.
+    /// Starts Running: crop game view and enter the monitor loop.
     /// Caller must already be on the Lotus Odd/Even page.
     /// </summary>
-    public void Start()
+    /// <param name="mn102Letterbox">When true, use mn102-only letterbox crop (never sho-005 fillParent).</param>
+    public void Start(bool mn102Letterbox = false, double viewportCssWidth = 0, double viewportCssHeight = 0)
     {
         if (IsRunning)
             return;
+
+        _mn102Letterbox = mn102Letterbox;
+        _cssW = viewportCssWidth;
+        _cssH = viewportCssHeight;
 
         // WebView2 COM calls must stay on the UI thread — do not use Task.Run.
         _cts = new CancellationTokenSource();
@@ -53,6 +64,19 @@ public sealed class BotStateMachineService
         }
     }
 
+    private void SetState(BotState state, string message)
+    {
+        CurrentState = state;
+        try { StateChanged?.Invoke(state); } catch { /* ignore */ }
+        Emit(state, message);
+    }
+
+    private void Emit(BotState state, string message)
+    {
+        try { Log?.Invoke(state, message); }
+        catch { /* ignore */ }
+    }
+
     private async Task RunAsync(CancellationToken ct)
     {
         try
@@ -61,18 +85,29 @@ public sealed class BotStateMachineService
 
             SetState(BotState.Running, "자동 시작 — 게임 화면 크롭");
 
-            var cropped = await _web.CropGameViewAsync(
-                SiteSelectors.GameCropRoot,
-                SiteSelectors.GameCropShell,
-                SiteSelectors.GameCropShellFallback);
-
-            if (cropped)
-                Emit(BotState.Running, $"크롭 완료: {SiteSelectors.GameCropRoot} (중첩 체인)");
+            if (_mn102Letterbox)
+            {
+                var (ok, diag) = await _web.CropMn102LetterboxAsync(_cssW, _cssH);
+                try { CropDiagnostics?.Invoke(diag); } catch { /* ignore */ }
+                if (ok)
+                    Emit(BotState.Running, "크롭 완료: mn102 letterbox (1200x674 중앙)");
+                else
+                    Emit(BotState.Running, "크롭 실패 — mn102 stream_frm letterbox");
+            }
             else
-                Emit(BotState.Running,
-                    $"크롭 실패 — #game_iframe / mainFrame / lotus.livevd.com 체인을 확인하세요.");
+            {
+                var cropped = await _web.CropGameViewAsync(
+                    SiteSelectors.GameCropRoot,
+                    SiteSelectors.GameCropShell,
+                    SiteSelectors.GameCropShellFallback);
 
-            // Monitor / bet loop placeholder — card & timer parsing connects next.
+                if (cropped)
+                    Emit(BotState.Running, $"크롭 완료: {SiteSelectors.GameCropRoot} (중첩 체인)");
+                else
+                    Emit(BotState.Running,
+                        $"크롭 실패 — #game_iframe / mainFrame 체인을 확인하세요.");
+            }
+
             while (!ct.IsCancellationRequested)
                 await Task.Delay(500, ct);
         }
@@ -93,21 +128,12 @@ public sealed class BotStateMachineService
             }
             catch (Exception ex)
             {
-                Emit(BotState.Standby, $"레이아웃 복구 실패: {ex.Message}");
+                Emit(BotState.Standby, $"화면 복구 실패: {ex.Message}");
             }
 
-            SetState(BotState.Standby, "Standby");
-            CompletedOrStopped?.Invoke();
+            CurrentState = BotState.Standby;
+            try { StateChanged?.Invoke(BotState.Standby); } catch { /* ignore */ }
+            try { CompletedOrStopped?.Invoke(); } catch { /* ignore */ }
         }
     }
-
-    private void SetState(BotState state, string message)
-    {
-        CurrentState = state;
-        StateChanged?.Invoke(state);
-        Emit(state, message);
-    }
-
-    private void Emit(BotState state, string message) =>
-        Log?.Invoke(state, message);
 }

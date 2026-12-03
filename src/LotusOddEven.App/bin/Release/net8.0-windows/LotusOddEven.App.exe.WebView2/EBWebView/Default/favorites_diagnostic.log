@@ -1,0 +1,49 @@
+2026-12-02 14:26:14.443: [INFO] CurrentProfilePath: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-02 14:26:14.443: [INFO] Profiles total count: 1
+2026-12-02 14:26:14.443: [INFO] Profile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=null
+2026-12-02 14:26:14.443: [INFO] LastUsedProfileDir: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-02 14:26:14.443: [INFO] OnDoneLoading sync enabled: 0
+2026-12-02 14:26:14.443: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-12-02 14:26:14.443: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-12-02 14:26:14.443: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-02 14:33:47.143: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-02 17:18:43.404: [INFO] CurrentProfilePath: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-02 17:18:43.404: [INFO] Profiles total count: 1
+2026-12-02 17:18:43.404: [INFO] Profile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T14:31:45.629Z
+2026-12-02 17:18:43.404: [INFO] LastUsedProfileDir: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-02 17:18:43.404: [INFO] MostRecentlyActiveProfile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T14:31:45.629Z
+2026-12-02 17:18:43.404: [INFO] OnDoneLoading sync enabled: 0
+2026-12-02 17:18:43.404: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-12-02 17:18:43.404: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-12-02 17:18:43.404: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-02 22:05:12.637: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-03 01:09:20.701: [INFO] CurrentProfilePath: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-03 01:09:20.701: [INFO] Profiles total count: 1
+2026-12-03 01:09:20.701: [INFO] Profile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T18:22:44.436Z
+2026-12-03 01:09:20.701: [INFO] LastUsedProfileDir: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-03 01:09:20.701: [INFO] MostRecentlyActiveProfile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T18:22:44.436Z
+2026-12-03 01:09:20.701: [INFO] OnDoneLoading sync enabled: 0
+2026-12-03 01:09:20.701: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-12-03 01:09:20.701: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-12-03 01:09:20.701: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-03 01:09:37.487: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-03 01:12:07.963: [INFO] CurrentProfilePath: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-03 01:12:07.963: [INFO] Profiles total count: 1
+2026-12-03 01:12:07.963: [INFO] Profile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T18:22:44.436Z
+2026-12-03 01:12:07.963: [INFO] LastUsedProfileDir: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-03 01:12:07.963: [INFO] MostRecentlyActiveProfile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T18:22:44.436Z
+2026-12-03 01:12:07.963: [INFO] OnDoneLoading sync enabled: 0
+2026-12-03 01:12:07.963: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-12-03 01:12:07.963: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-12-03 01:12:07.963: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-03 01:13:01.797: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-03 01:30:35.545: [INFO] CurrentProfilePath: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-03 01:30:35.545: [INFO] Profiles total count: 1
+2026-12-03 01:30:35.545: [INFO] Profile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T18:22:44.436Z
+2026-12-03 01:30:35.546: [INFO] LastUsedProfileDir: E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default
+2026-12-03 01:30:35.546: [INFO] MostRecentlyActiveProfile: name=Profile 1 path=E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default lastActive=2026-12-02T18:22:44.436Z
+2026-12-03 01:30:35.546: [INFO] OnDoneLoading sync enabled: 0
+2026-12-03 01:30:35.546: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-12-03 01:30:35.546: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-12-03 01:30:35.546: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-03 02:02:50.878: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1

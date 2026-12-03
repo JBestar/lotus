@@ -97,12 +97,8 @@ public sealed class ShuffleDetectorService
 
     public ShuffleDetectorService()
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "LotusOddEven");
-        Directory.CreateDirectory(dir);
-        _calibPath = Path.Combine(dir, "shuffle_calib.json");
-        _debugLogPath = Path.Combine(dir, "shuffle_roi_debug.log");
+        _calibPath = Path.Combine(AppStorage.DirectoryPath, "shuffle_calib.json");
+        _debugLogPath = Path.Combine(AppStorage.DirectoryPath, "shuffle_roi_debug.log");
         LoadCalibration();
     }
 

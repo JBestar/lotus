@@ -52,4 +52,14 @@ public static class BetSideExtensions
         BetSide.Red or BetSide.Black => BetAxis.RedBlack,
         _ => throw new ArgumentOutOfRangeException(nameof(side), side, null)
     };
+
+    /// <summary>UI label: 언더 / 오버 / 블랙 / 레드.</summary>
+    public static string ToKorean(this BetSide side) => side switch
+    {
+        BetSide.Under => "언더",
+        BetSide.Over => "오버",
+        BetSide.Black => "블랙",
+        BetSide.Red => "레드",
+        _ => side.ToString()
+    };
 }

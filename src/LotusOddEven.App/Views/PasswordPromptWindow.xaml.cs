@@ -7,9 +7,12 @@ public partial class PasswordPromptWindow : Window
 {
     public string EnteredPassword { get; private set; } = "";
 
-    public PasswordPromptWindow()
+    public PasswordPromptWindow(string? message = null)
     {
         InitializeComponent();
+        MessageText.Text = string.IsNullOrWhiteSpace(message)
+            ? "셔플교정을 진행하려면 암호가 필요합니다."
+            : message;
         Loaded += (_, _) => PwdBox.Focus();
     }
 

@@ -42,8 +42,8 @@ public sealed class BettingSettings
             throw new ArgumentOutOfRangeException(nameof(StepFinishRound), "Must be 1..13.");
         if (MartinAmounts.Count == 0)
             throw new ArgumentException("Martin amounts must not be empty.");
-        if (MartinAmounts.Any(a => a <= 0))
-            throw new ArgumentException("Martin amounts must be positive.");
+        if (MartinAmounts.Any(a => a < 0))
+            throw new ArgumentException("Martin amounts must not be negative.");
     }
 
     public int AmountForStep(int step)

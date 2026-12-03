@@ -434,6 +434,7 @@
 
             <Border Grid.Column="1" Style="{StaticResource StatusCard}" Margin="0,0,10,0" Padding="10,6">
               <StackPanel VerticalAlignment="Center">
+                <!-- 셔플교정 UI 비활성: 영역/보통/톱뷰/셔플 샷 → 수동 셔플확인으로 대체
                 <CheckBox Content="셔플교정"
                           IsChecked="{Binding IsShuffleCalibrating}"
                           Foreground="#E2E8F0" FontSize="12"
@@ -456,6 +457,11 @@
                           Style="{StaticResource SetBtn}" MinWidth="72" Padding="6,4"
                           ToolTip="프론트 카메라 빈 테이블(분홍)" />
                 </StackPanel>
+                -->
+                <Button Content="셔플확인"
+                        Command="{Binding ConfirmShuffleManualCommand}"
+                        Style="{StaticResource SetBtn}" MinWidth="88" Padding="10,6"
+                        ToolTip="셔플 확인 — 다음 판부터 1판 (확인 팝업)" />
               </StackPanel>
             </Border>
 
@@ -703,8 +709,9 @@
                     <TextBlock Text="사이트 도메인" Style="{StaticResource FieldLabel}" Width="78" />
                     <ComboBox Grid.Column="1" Style="{StaticResource DarkCombo}"
                               ItemsSource="{Binding SiteDomains}"
-                              Text="{Binding SiteDomain, UpdateSourceTrigger=PropertyChanged}"
-                              IsEditable="True" />
+                              SelectedItem="{Binding SiteDomain, UpdateSourceTrigger=PropertyChanged}"
+                              IsEditable="False"
+                              IsEnabled="{Binding IsSiteDomainEnabled}" />
                   </Grid>
                   <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>

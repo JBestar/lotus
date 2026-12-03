@@ -11,6 +11,8 @@ public sealed class BettingEngine
     private RoundResult? _pendingRound;
     private BetDecision? _pendingDecision;
     private bool _betPlacedThisRound;
+    /// <summary>False when the site rejected the stake (below minimum) but the step still follows the result.</summary>
+    private bool _stakeAccepted = true;
     /// <summary>After shuffle detect, keep current board; next settle advance becomes 1판.</summary>
     private bool _nextShoeRoundIsOne;
 
@@ -56,6 +58,7 @@ public sealed class BettingEngine
         _pendingRound = null;
         _pendingDecision = null;
         _betPlacedThisRound = false;
+        _stakeAccepted = true;
         LogMsg("미정산 회차 폐기");
     }
 
@@ -95,6 +98,24 @@ public sealed class BettingEngine
         CanPlaceBet(CurrentShoeRound, CurrentStep, Settings.StepFinishRound, Settings.IsStepFinishEnabled);
 
     /// <summary>
+    /// Manual shuffle confirm — this board becomes 1판 immediately.
+    /// A pending round is rewritten as the shoe start. Martingale step is preserved.
+    /// </summary>
+    public void ResetCurrentRoundAsShoeStart()
+    {
+        CurrentShoeRound = 1;
+        _nextShoeRoundIsOne = false;
+        ShoeIndex++;
+        if (_pendingRound is not null)
+        {
+            _pendingRound.ShoeRound = 1;
+            _pendingRound.IsShoeStart = true;
+        }
+
+        LogMsg($"셔플확정 → 현재 회차를 shoe#{ShoeIndex} 1판으로 초기화 (step={CurrentStep} 유지)");
+    }
+
+    /// <summary>
     /// Shuffle seen on the current board — keep <see cref="CurrentShoeRound"/>;
     /// the next board after settle becomes 1판. Martingale step is preserved.
     /// </summary>
@@ -119,7 +140,7 @@ public sealed class BettingEngine
     /// <summary>
     /// Soft reset after max shoe rounds without shuffle detection (not a shuffle event).
     /// </summary>
-    public void SoftResetShoeWithoutShuffle(int maxRounds = 12)
+    public void SoftResetShoeWithoutShuffle(int maxRounds = 11)
     {
         var prev = Math.Min(CurrentShoeRound, maxRounds);
         CurrentShoeRound = 1;
@@ -174,11 +195,30 @@ public sealed class BettingEngine
             throw new InvalidOperationException("확정할 대기 베팅이 없습니다.");
 
         _betPlacedThisRound = true;
+        _stakeAccepted = true;
         Phase = EnginePhase.Active;
         ActiveSide = _pendingDecision.Side;
         ActiveAxis = _pendingDecision.Axis;
         CurrentStep = _pendingDecision.Step;
         LogMsg($"베팅 확정: {ActiveSide} step={CurrentStep} amount={_pendingDecision.Amount}");
+    }
+
+    /// <summary>
+    /// Site rejected the stake (amount below the table minimum, or 0).
+    /// Track the side so the round result still resets or advances the step, without PnL.
+    /// </summary>
+    public void ConfirmUnfilledBet()
+    {
+        if (_pendingDecision is not { Place: true })
+            throw new InvalidOperationException("확정할 대기 베팅이 없습니다.");
+
+        _betPlacedThisRound = true;
+        _stakeAccepted = false;
+        Phase = EnginePhase.Active;
+        ActiveSide = _pendingDecision.Side;
+        ActiveAxis = _pendingDecision.Axis;
+        CurrentStep = _pendingDecision.Step;
+        LogMsg($"미체결 베팅: {ActiveSide} step={CurrentStep} amount={_pendingDecision.Amount} — 결과로 단계만 반영");
     }
 
     public SettleResult SettleHidden(CardModel hiddenCard, bool shuffleAfter = false)
@@ -192,7 +232,7 @@ public sealed class BettingEngine
 
         SettleResult result;
         if (_betPlacedThisRound && ActiveSide is not null && ActiveAxis is not null)
-            result = SettleActiveBet(hiddenCard);
+            result = SettleActiveBet(hiddenCard, round.RoundId);
         else
         {
             result = new SettleResult
@@ -204,7 +244,7 @@ public sealed class BettingEngine
                 StepAfter = CurrentStep,
                 Amount = 0,
                 PhaseAfter = Phase,
-                Message = "이번 회차 베팅 없음"
+                Message = $"{round.RoundId}회차 베팅 없음"
             };
         }
 
@@ -212,6 +252,7 @@ public sealed class BettingEngine
         _pendingRound = null;
         _pendingDecision = null;
         _betPlacedThisRound = false;
+        _stakeAccepted = true;
 
         if (shuffleAfter)
             OnShuffleDetected();
@@ -321,6 +362,18 @@ public sealed class BettingEngine
             };
         }
 
+        // 오픈 시점 카드 수 = 2*판수-1. 설정베팅 N장 이상이 되는 첫 판부터 신규 진입.
+        var minRound = (Settings.TargetStreakCount + 2) / 2;
+        if (shoeRound < minRound)
+        {
+            return new BetDecision
+            {
+                Place = false,
+                Reason = $"설정베팅 {Settings.TargetStreakCount} — {minRound}판부터 베팅 (현재 {shoeRound}판)",
+                ShoeRound = shoeRound
+            };
+        }
+
         var stream = CardStreamBuilder.Build(_history, openCard);
         var hit = _detector.DetectFirst(stream, Settings.EnabledAxes, Settings.TargetStreakCount);
         if (hit is null)
@@ -364,12 +417,15 @@ public sealed class BettingEngine
         };
     }
 
-    private SettleResult SettleActiveBet(CardModel hiddenCard)
+    private SettleResult SettleActiveBet(CardModel hiddenCard, int roundId)
     {
         var stepBefore = CurrentStep;
         var amount = Settings.AmountForStep(stepBefore);
         var actual = hiddenCard.Attribute(ActiveAxis!.Value);
         var won = actual == ActiveSide;
+        var roundPrefix = $"{roundId}회차 결과 ";
+        var stakeAccepted = _stakeAccepted;
+        var unfilledNote = stakeAccepted ? "" : " (미체결·손익 제외)";
 
         if (won)
         {
@@ -378,7 +434,7 @@ public sealed class BettingEngine
             Phase = EnginePhase.Idle;
             ActiveSide = null;
             ActiveAxis = null;
-            var msg = $"적중 WIN step={stepBefore} ({side}); 대기 전환";
+            var msg = $"{roundPrefix}적중 WIN step={stepBefore} ({side}); 대기 전환{unfilledNote}";
             LogMsg(msg);
             return new SettleResult
             {
@@ -388,6 +444,7 @@ public sealed class BettingEngine
                 StepBefore = stepBefore,
                 StepAfter = 1,
                 Amount = amount,
+                StakeAccepted = stakeAccepted,
                 PhaseAfter = EnginePhase.Idle,
                 Message = msg
             };
@@ -400,7 +457,7 @@ public sealed class BettingEngine
             Phase = EnginePhase.Idle;
             ActiveSide = null;
             ActiveAxis = null;
-            var msg = $"최고단계 패배 LOSE step={stepBefore} ({side}); 사이클 종료";
+            var msg = $"{roundPrefix}최고단계 패배 LOSE step={stepBefore} ({side}); 사이클 종료{unfilledNote}";
             LogMsg(msg);
             return new SettleResult
             {
@@ -410,6 +467,7 @@ public sealed class BettingEngine
                 StepBefore = stepBefore,
                 StepAfter = 1,
                 Amount = amount,
+                StakeAccepted = stakeAccepted,
                 PhaseAfter = EnginePhase.Idle,
                 Message = msg
             };
@@ -417,7 +475,7 @@ public sealed class BettingEngine
 
         CurrentStep = stepBefore + 1;
         Phase = EnginePhase.Active;
-        var loseMsg = $"미적중 LOSE step={stepBefore} ({ActiveSide}); → step={CurrentStep}";
+        var loseMsg = $"{roundPrefix}미적중 LOSE step={stepBefore} ({ActiveSide}); → step={CurrentStep}{unfilledNote}";
         LogMsg(loseMsg);
         return new SettleResult
         {
@@ -427,6 +485,7 @@ public sealed class BettingEngine
             StepBefore = stepBefore,
             StepAfter = CurrentStep,
             Amount = amount,
+            StakeAccepted = stakeAccepted,
             PhaseAfter = EnginePhase.Active,
             Message = loseMsg
         };

@@ -5,6 +5,9 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace LotusOddEven.App.Services;
 
+/// <summary>Outcome of one site bet attempt.</summary>
+public readonly record struct BetPlaceResult(bool Placed, bool BelowMinimum, string Message);
+
 public sealed class LiveGameSnapshot
 {
     public int? RoundId { get; set; }
@@ -21,6 +24,8 @@ public sealed class LiveGameSnapshot
     public string? ResultOpenToken { get; set; }
     public string? ResultHiddenToken { get; set; }
     public string? ResultText { get; set; }
+    /// <summary>Game Result row shows 「적특」 (void / no cards) instead of a round number.</summary>
+    public bool ResultVoid { get; set; }
     public bool BettingLocked { get; set; }
     public string? Source { get; set; }
     public string? FrameUrl { get; set; }
@@ -47,6 +52,13 @@ public sealed class LiveGameService
     private string? _dialogScriptId;
     private LiveGameSnapshot _latest = new() { Source = "idle" };
     private TaskCompletionSource<bool>? _betDialogTcs;
+    private bool _captureBetReject;
+    private string? _betRejectText;
+    /// <summary>Last iframe that pushed GAME_SNAP / FrameReady (road map lives here).</summary>
+    private CoreWebView2Frame? _lastGameFrame;
+    private int[] _shoeWantRounds = Array.Empty<int>();
+    private int _lastShoeMarkedCount;
+    private DateTime _lastShoeStatusUtc;
 
     /// <summary>Diagnostic / FrameReady / SCRIPT_ERROR / dialog lines for the UI log.</summary>
     public event Action<string, string>? LogMessage; // level, message
@@ -163,12 +175,15 @@ public sealed class LiveGameService
     }
 
     private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e) =>
-        HandleWebMessage(e.WebMessageAsJson);
+        HandleWebMessage(e.WebMessageAsJson, gameFrame: null);
 
-    private void OnFrameWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e) =>
-        HandleWebMessage(e.WebMessageAsJson);
+    private void OnFrameWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        var frame = sender as CoreWebView2Frame;
+        HandleWebMessage(e.WebMessageAsJson, gameFrame: frame);
+    }
 
-    private void HandleWebMessage(string? json)
+    private void HandleWebMessage(string? json, CoreWebView2Frame? gameFrame)
     {
         if (string.IsNullOrWhiteSpace(json) || json == "null")
             return;
@@ -186,6 +201,11 @@ public sealed class LiveGameService
                 case "FrameReady":
                 {
                     var url = root.TryGetProperty("url", out var u) ? u.GetString() ?? "" : "";
+                    if (gameFrame is not null && IsGameFrameUrl(url))
+                    {
+                        _lastGameFrame = gameFrame;
+                        _ = PushShoeWantToFrameAsync(gameFrame);
+                    }
                     lock (_gate)
                     {
                         _latest.FrameReady = true;
@@ -194,6 +214,19 @@ public sealed class LiveGameService
                         _latest.UpdatedAtUtc = DateTime.UtcNow;
                     }
                     EmitLog("INFO", $"게임 프레임 연결 성공: {url}");
+                    break;
+                }
+                case "SHOE_MARK_STATUS":
+                {
+                    var marked = root.TryGetProperty("marked", out var mk) && mk.TryGetInt32(out var mi) ? mi : 0;
+                    var nodes = root.TryGetProperty("nodes", out var nd) && nd.TryGetInt32(out var ni) ? ni : 0;
+                    var href = root.TryGetProperty("href", out var h) ? h.GetString() ?? "" : "";
+                    _lastShoeMarkedCount = marked;
+                    _lastShoeStatusUtc = DateTime.UtcNow;
+                    if (marked > 0)
+                        EmitLog("INFO", $"슈 테두리 적용 marked={marked} nodes={nodes} ({Truncate(href)})");
+                    else
+                        EmitLog("DEBUG", $"슈 테두리 대기 marked=0 nodes={nodes} ({Truncate(href)})");
                     break;
                 }
                 case "OPEN_CARD":
@@ -226,6 +259,8 @@ public sealed class LiveGameService
                 {
                     var snap = JsonSerializer.Deserialize<LiveGameSnapshot>(json, JsonOpts);
                     if (snap is null) break;
+                    if (gameFrame is not null)
+                        _lastGameFrame = gameFrame;
                     lock (_gate)
                     {
                         snap.FrameReady = _latest.FrameReady || snap.OpenPresent || snap.RoundId is not null;
@@ -251,6 +286,16 @@ public sealed class LiveGameService
                     HandleDialogMessage(root);
                     break;
                 }
+                case "SITE_NOTICE":
+                {
+                    var message = root.TryGetProperty("message", out var notice) ? notice.GetString() ?? "" : "";
+                    if (!string.IsNullOrWhiteSpace(message))
+                    {
+                        NoteBetReject(message);
+                        EmitLog("INFO", $"[사이트통보] {message.Trim()}");
+                    }
+                    break;
+                }
             }
         }
         catch (Exception ex)
@@ -263,19 +308,37 @@ public sealed class LiveGameService
     {
         var kind = root.TryGetProperty("kind", out var k) ? k.GetString() ?? "" : "";
         var message = root.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
+        // 사이트 통보(쪽지/마일리지 등) 포함 — OnLiveServiceLog에서 「메시지」로 분류
         EmitLog("INFO", $"[다이얼로그/{kind}] {message}");
 
+        // sho-005 alert 경로 전용. mn102는 Element UI 폴링만 사용 (_betDialogTcs == null).
         if (!kind.Equals("alert", StringComparison.OrdinalIgnoreCase))
             return;
 
-        var success = message.Contains("베팅이 정상적으로 되었습니다", StringComparison.Ordinal);
+        var success = message.Contains("베팅이 정상적으로 되었습니다", StringComparison.Ordinal)
+            || message.Contains("베팅이 완료", StringComparison.Ordinal)
+            || message.Contains("정상적으로 베팅", StringComparison.Ordinal);
+        var tcs = _betDialogTcs;
+
+        // 베팅 대기 중이 아니면 사이트 통보만 남기고 종료 (베팅 실패로 오분류하지 않음)
+        if (tcs is null)
+            return;
+
+        // 베팅 대기 중에도 비베팅 통보(쪽지/마일리지 등)는 TCS를 완료하지 않음
+        var isBetRelated = success
+            || message.Contains("베팅", StringComparison.Ordinal);
+        if (!isBetRelated)
+            return;
+
         if (success)
             EmitLog("INFO", "베팅 성공 확인 (alert)");
         else
+        {
+            NoteBetReject(message);
             EmitLog("WARN", $"베팅 실패/경고 alert: {message}");
+        }
 
-        var tcs = _betDialogTcs;
-        tcs?.TrySetResult(success);
+        tcs.TrySetResult(success);
     }
 
     private void MergeFromElement(JsonElement root)
@@ -294,6 +357,10 @@ public sealed class LiveGameService
                 snap.ResultHiddenToken = rh.GetString();
             if (root.TryGetProperty("resultText", out var rt) && rt.ValueKind == JsonValueKind.String)
                 snap.ResultText = rt.GetString();
+            if (root.TryGetProperty("resultVoid", out var rv))
+                snap.ResultVoid = rv.ValueKind == JsonValueKind.True
+                    || (rv.ValueKind == JsonValueKind.String
+                        && bool.TryParse(rv.GetString(), out var rb) && rb);
             snap.UpdatedAtUtc = DateTime.UtcNow;
         });
     }
@@ -367,6 +434,97 @@ public sealed class LiveGameService
         }
     }
 
+    /// <summary>Remember shoe-start round ids; game WatchScript re-applies marks every tick.</summary>
+    public void SetShoeWantRounds(IReadOnlyList<int> rounds)
+    {
+        _shoeWantRounds = rounds?.Distinct().Where(r => r > 0).ToArray() ?? Array.Empty<int>();
+        _lastShoeMarkedCount = 0;
+    }
+
+    public int LastShoeMarkedCount => _lastShoeMarkedCount;
+
+    /// <summary>
+    /// Push want-rounds + apply marks into the known game iframe first, then everywhere.
+    /// Returns marked count from game frame when available.
+    /// </summary>
+    public async Task<int> ApplyShoeOverlayToGameAsync(string applyScript)
+    {
+        if (string.IsNullOrWhiteSpace(applyScript))
+            return 0;
+
+        var marked = 0;
+        var game = _lastGameFrame;
+        if (game is not null && game.IsDestroyed() == 0)
+        {
+            try
+            {
+                await PushShoeWantToFrameAsync(game);
+                var raw = await game.ExecuteScriptAsync(applyScript);
+                marked = ParseScriptIntResult(raw);
+            }
+            catch
+            {
+                // fall through to everywhere
+            }
+        }
+
+        await ExecuteScriptEverywhereAsync(BuildShoeWantPushScript());
+        await ExecuteScriptEverywhereAsync(applyScript);
+        return marked;
+    }
+
+    private async Task PushShoeWantToFrameAsync(CoreWebView2Frame frame)
+    {
+        try
+        {
+            if (frame.IsDestroyed() != 0)
+                return;
+            await frame.ExecuteScriptAsync(BuildShoeWantPushScript());
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private string BuildShoeWantPushScript()
+    {
+        var csv = string.Join(",", _shoeWantRounds);
+        return $$"""
+            (() => {
+              window.__lotusShoeForceInWatch = true;
+              window.__lotusShoeWantRounds = [{{csv}}].filter(n => Number.isFinite(n) && n > 0);
+              try {
+                if (typeof window.__lotusApplyShoeMarks === 'function')
+                  return window.__lotusApplyShoeMarks();
+              } catch (_) {}
+              return 0;
+            })()
+            """;
+    }
+
+    private static bool IsGameFrameUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return false;
+        return url.Contains("play.lotusgm.net", StringComparison.OrdinalIgnoreCase)
+               || url.Contains("lotus.livevd.com", StringComparison.OrdinalIgnoreCase)
+               || url.Contains("/oe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int ParseScriptIntResult(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw == "null")
+            return 0;
+        var text = raw.Trim();
+        if (text.StartsWith('"'))
+        {
+            try { text = JsonSerializer.Deserialize<string>(text) ?? text; }
+            catch { return 0; }
+        }
+        return int.TryParse(text, out var n) ? n : 0;
+    }
+
     /// <summary>
     /// Runs an IIFE that returns a JSON array of ints; merges results from top + all frames.
     /// </summary>
@@ -426,7 +584,40 @@ public sealed class LiveGameService
             yield return n;
     }
 
-    public async Task<bool> PlaceBetAsync(BetSide side, int amount)
+    /// <param name="mn102Flow">
+    /// true = mn102 Element UI (확인박스→승인→notification).
+    /// false = sho-005 alert 경로만 (기존 동작 유지).
+    /// </param>
+    public async Task<BetPlaceResult> PlaceBetAsync(BetSide side, int amount, bool mn102Flow = false)
+    {
+        _captureBetReject = true;
+        _betRejectText = null;
+        try
+        {
+            var placed = mn102Flow
+                ? await PlaceBetMn102Async(side, amount)
+                : await PlaceBetSho005Async(side, amount);
+            var message = _betRejectText?.Trim() ?? "";
+            var below = !placed && message.Contains("최소", StringComparison.Ordinal);
+            return new BetPlaceResult(placed, below, message);
+        }
+        finally
+        {
+            _captureBetReject = false;
+        }
+    }
+
+    private void NoteBetReject(string message)
+    {
+        if (!_captureBetReject || string.IsNullOrWhiteSpace(message))
+            return;
+        if (!message.Contains("최소", StringComparison.Ordinal))
+            return;
+        _betRejectText = message.Trim();
+    }
+
+    /// <summary>sho-005 only: .btn_zone* → #price → #btnBett → window.alert 성공문구.</summary>
+    public async Task<bool> PlaceBetSho005Async(BetSide side, int amount)
     {
         await EnsureReadyAsync();
         var zone = side is BetSide.Under or BetSide.Over ? "02" : "01";
@@ -437,7 +628,6 @@ public sealed class LiveGameService
             _ => "left"
         };
 
-        // 1) Select market side (UO / RB) on parent page
         var pickScript = $$"""
             (() => {
               function dispatchClick(el) {
@@ -471,16 +661,13 @@ public sealed class LiveGameService
             return false;
         }
 
-        // 2) Amount + submit + wait for alert hook
-        return await ExecuteBetAsync(amount);
+        return await ExecuteBetSho005Async(amount);
     }
 
     /// <summary>
-    /// Sets #price, dispatches input/change, waits briefly, clicks #btnBett,
-    /// then waits for hooked alert ("베팅이 정상적으로 되었습니다" = success).
-    /// Betting cart is on the parent page (not inside the game iframe).
+    /// sho-005: #price → #btnBett → hooked alert ("베팅이 정상적으로 되었습니다").
     /// </summary>
-    public async Task<bool> ExecuteBetAsync(int amount, TimeSpan? alertTimeout = null)
+    public async Task<bool> ExecuteBetSho005Async(int amount, TimeSpan? alertTimeout = null)
     {
         await EnsureReadyAsync();
         var timeout = alertTimeout ?? TimeSpan.FromSeconds(5);
@@ -554,6 +741,286 @@ public sealed class LiveGameService
         return await tcs.Task;
     }
 
+    /// <summary>
+    /// mn102 only: .items-ratio → input.bet-amount → cart_btn2 →
+    /// el-message-box 승인 → el-notification 승인성공/승인실패.
+    /// Does not use window.alert / _betDialogTcs (sho-005 path).
+    /// </summary>
+    public async Task<bool> PlaceBetMn102Async(BetSide side, int amount)
+    {
+        await EnsureReadyAsync();
+        // Ensure sho-005 alert waiter cannot be completed by stray dialogs during mn102 bet
+        _betDialogTcs = null;
+
+        var mnLabel = side switch
+        {
+            BetSide.Under => "언더",
+            BetSide.Over => "오버",
+            BetSide.Red => "빨강",
+            BetSide.Black => "검정",
+            _ => ""
+        };
+        if (string.IsNullOrEmpty(mnLabel))
+        {
+            EmitLog("WARN", "mn102 베팅: 지원하지 않는 사이드");
+            return false;
+        }
+
+        var pickScript = $$"""
+            (() => {
+              function dispatchClick(el) {
+                const opts = { bubbles: true, cancelable: true, view: window };
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+              }
+              const want = '{{mnLabel}}';
+              const titles = document.querySelectorAll('.items-ratio-color-title');
+              for (const t of titles) {
+                const text = (t.textContent || '').replace(/\s+/g, '').trim();
+                if (!text.includes(want)) continue;
+                const btn = t.closest('.items') || t.closest('.mini_btn') || t.parentElement;
+                if (!btn) continue;
+                dispatchClick(btn);
+                return 'ok';
+              }
+              return 'no-zone';
+            })()
+            """;
+
+        var pickRaw = await _webView!.CoreWebView2.ExecuteScriptAsync(pickScript);
+        var pick = UnwrapJsonString(pickRaw) ?? pickRaw;
+        if (!pick.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            EmitLog("WARN", $"mn102 베팅 사이드 선택 실패: {pick}");
+            return false;
+        }
+
+        var setPriceScript = $$"""
+            (() => {
+              const price = document.querySelector('input.bet-amount');
+              if (!price) return 'no-price';
+              price.focus();
+              const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+              const v = String({{amount}});
+              if (desc && desc.set) desc.set.call(price, v);
+              else price.value = v;
+              price.dispatchEvent(new Event('input', { bubbles: true }));
+              price.dispatchEvent(new Event('keyup', { bubbles: true }));
+              price.dispatchEvent(new Event('change', { bubbles: true }));
+              return 'ok';
+            })()
+            """;
+
+        var setRaw = await _webView.CoreWebView2.ExecuteScriptAsync(setPriceScript);
+        var setResult = UnwrapJsonString(setRaw) ?? setRaw;
+        if (!setResult.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            EmitLog("WARN", $"mn102 베팅금액 입력 실패: {setResult}");
+            return false;
+        }
+
+        await Task.Delay(150);
+
+        // Ignore notifications that already exist before this bet attempt
+        await _webView.CoreWebView2.ExecuteScriptAsync("""
+            (() => {
+              const ids = [];
+              document.querySelectorAll('.el-notification').forEach((n, i) => {
+                if (!n.getAttribute('data-lotus-note-id'))
+                  n.setAttribute('data-lotus-note-id', 'pre-' + Date.now() + '-' + i);
+                ids.push(n.getAttribute('data-lotus-note-id'));
+              });
+              window.__lotusMn102IgnoreNotes = ids;
+              return ids.length;
+            })()
+            """);
+
+        const string clickSubmitScript = """
+            (() => {
+              function dispatchClick(el) {
+                const opts = { bubbles: true, cancelable: true, view: window };
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+              }
+              const submit = document.querySelector('button.cart_btn2');
+              if (!submit) return 'no-submit';
+              dispatchClick(submit);
+              return 'ok';
+            })()
+            """;
+
+        var clickRaw = await _webView.CoreWebView2.ExecuteScriptAsync(clickSubmitScript);
+        var clickResult = UnwrapJsonString(clickRaw) ?? clickRaw;
+        if (!clickResult.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            EmitLog("WARN", $"mn102 베팅하기 클릭 실패: {clickResult}");
+            return false;
+        }
+
+        return await CompleteMn102BetUiAsync(TimeSpan.FromSeconds(8));
+    }
+
+    /// <summary>
+    /// mn102: poll for el-message-box (승인), then el-notification (승인성공/승인실패).
+    /// </summary>
+    private async Task<bool> CompleteMn102BetUiAsync(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        var approved = false;
+
+        while (DateTime.UtcNow < deadline)
+        {
+            var step = await EvalMn102BetUiStepAsync(approved);
+            var bar = step.IndexOf('|');
+            var kind = bar < 0 ? step : step[..bar];
+            var detail = bar < 0 ? "" : step[(bar + 1)..];
+            switch (kind)
+            {
+                case "approved":
+                    if (!approved)
+                    {
+                        approved = true;
+                        EmitLog("INFO", "mn102 베팅확인 승인 클릭");
+                    }
+                    break;
+                case "success":
+                    EmitLog("INFO", "mn102 베팅 성공 확인 (승인성공)");
+                    return true;
+                case "fail":
+                case "fail-msg":
+                case "min":
+                    if (!string.IsNullOrWhiteSpace(detail))
+                        NoteBetReject(detail);
+                    EmitLog("WARN", string.IsNullOrWhiteSpace(detail)
+                        ? "mn102 베팅 실패 (승인실패)"
+                        : $"mn102 베팅 실패: {detail}");
+                    return false;
+            }
+
+            await Task.Delay(120);
+        }
+
+        EmitLog("WARN", approved
+            ? "mn102 베팅 notification 대기 타임아웃 — 성공 미확인"
+            : "mn102 베팅확인 박스/승인 대기 타임아웃");
+        return false;
+    }
+
+    private async Task<string> EvalMn102BetUiStepAsync(bool alreadyApproved)
+    {
+        var approvedJs = alreadyApproved ? "true" : "false";
+        var script = $$"""
+            (() => {
+              function dispatchClick(el) {
+                const opts = { bubbles: true, cancelable: true, view: window };
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+              }
+              function isVisible(el) {
+                if (!el) return false;
+                const st = getComputedStyle(el);
+                if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')
+                  return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+              }
+
+              function claimNotice(el, title, body) {
+                if (!el || el.getAttribute('data-lotus-notice-logged') === '1') return;
+                const t = String(title || '').replace(/\s+/g, ' ').trim();
+                const b = String(body || '').replace(/\s+/g, ' ').trim();
+                const text = t && b ? (t + '\n' + b) : (b || t);
+                if (!text) return;
+                el.setAttribute('data-lotus-notice-logged', '1');
+                try {
+                  if (window.chrome && chrome.webview && chrome.webview.postMessage)
+                    chrome.webview.postMessage({ type: 'SITE_NOTICE', message: text });
+                } catch (_) {}
+              }
+
+              const ignore = new Set(window.__lotusMn102IgnoreNotes || []);
+
+              // New notifications only (after this bet click)
+              const notes = document.querySelectorAll('.el-notification');
+              for (const n of notes) {
+                const id = n.getAttribute('data-lotus-note-id');
+                if (id && ignore.has(id)) continue;
+                if (!n.getAttribute('data-lotus-note-id'))
+                  n.setAttribute('data-lotus-note-id', 'new-' + Date.now());
+                const title = ((n.querySelector('.el-notification__title') || {}).textContent || '').trim();
+                const body = ((n.querySelector('.el-notification__content') || {}).textContent || '').trim();
+                claimNotice(n, title, body);
+                const note = (title + ' ' + body).replace(/\s+/g, ' ').trim();
+                if (note.includes('최소')) return 'min|' + note;
+                if (title.includes('승인성공') || body.includes('베팅이 승인'))
+                  return 'success';
+                if (title.includes('승인실패') || body.includes('승인실패') || body.includes('최대베팅횟수'))
+                  return 'fail|' + note;
+              }
+
+              const toasts = document.querySelectorAll('.el-message');
+              for (const n of toasts) {
+                const body = ((n.querySelector('.el-message__content') || n).textContent || '').replace(/\s+/g, ' ').trim();
+                if (!body.includes('최소')) continue;
+                claimNotice(n, '', body);
+                return 'min|' + body;
+              }
+
+              if ({{approvedJs}})
+                return 'waiting';
+
+              // Confirm dialog: 베팅확인 → 승인
+              const boxes = document.querySelectorAll('.el-message-box');
+              for (const box of boxes) {
+                const wrap = box.closest('.el-message-box__wrapper') || box.parentElement || box;
+                if (!isVisible(box) && !isVisible(wrap))
+                  continue;
+                const title = ((box.querySelector('.el-message-box__title') || {}).textContent || '').trim();
+                const msg = ((box.querySelector('.el-message-box__message') || {}).textContent || '').trim();
+                claimNotice(box, title, msg);
+                const boxText = (title + ' ' + msg).replace(/\s+/g, ' ').trim();
+                if (boxText.includes('최소')) return 'min|' + boxText;
+                const isBetConfirm = title.includes('베팅확인')
+                  || msg.includes('베팅을 진행')
+                  || msg.includes('베팅을 진행하시겠습니까');
+                if (!isBetConfirm) continue;
+
+                let primary = box.querySelector('.el-message-box__btns .el-button--primary');
+                if (!primary) {
+                  const buttons = box.querySelectorAll('.el-message-box__btns button');
+                  for (const b of buttons) {
+                    if (((b.textContent || '').replace(/\s+/g, '')).includes('승인')) {
+                      primary = b;
+                      break;
+                    }
+                  }
+                }
+                if (!primary) return 'no-approve-btn';
+                dispatchClick(primary);
+                return 'approved';
+              }
+              return 'waiting';
+            })()
+            """;
+
+        try
+        {
+            var raw = await _webView!.CoreWebView2.ExecuteScriptAsync(script);
+            return UnwrapJsonString(raw) ?? raw?.Trim('"') ?? "waiting";
+        }
+        catch
+        {
+            return "waiting";
+        }
+    }
+
+    // Back-compat alias used nowhere critical — keep sho-005 semantics if referenced.
+    public Task<bool> ExecuteBetAsync(int amount, TimeSpan? alertTimeout = null) =>
+        ExecuteBetSho005Async(amount, alertTimeout);
+
     private async Task MergeParentFlagsAsync(LiveGameSnapshot snap)
     {
         try
@@ -562,12 +1029,15 @@ public sealed class LiveGameService
                 (() => {
                   const lock = document.querySelector('.betting_lock');
                   const locked = !!(lock && getComputedStyle(lock).display !== 'none');
-                  const cd = document.querySelector('#countdown');
-                  const round = document.querySelector('#round');
+                  // sho-005: #countdown / #round — mn102: .close-timer / .turn-value
+                  const cd = document.querySelector('#countdown')
+                    || document.querySelector('.close-timer');
+                  const round = document.querySelector('#round')
+                    || document.querySelector('.turn-value');
                   let parentSec = null;
                   if (cd) {
                     const t = (cd.textContent || '').trim();
-                    const m = t.match(/(\d+):(\d+)/);
+                    const m = t.match(/(\d+)\s*:\s*(\d+)/);
                     if (m) parentSec = parseInt(m[1],10)*60 + parseInt(m[2],10);
                   }
                   let parentRound = null;
@@ -618,6 +1088,7 @@ public sealed class LiveGameService
         ResultOpenToken = s.ResultOpenToken,
         ResultHiddenToken = s.ResultHiddenToken,
         ResultText = s.ResultText,
+        ResultVoid = s.ResultVoid,
         BettingLocked = s.BettingLocked,
         Source = s.Source,
         FrameUrl = s.FrameUrl,
@@ -689,7 +1160,8 @@ public sealed class LiveGameService
     function isGameDoc() {
       try {
         const href = String(location.href || '');
-        if (/lotus\.livevd\.com/i.test(href) || /\/oe(\/|$|\?)/i.test(href) || /livevd/i.test(href))
+        if (/lotus\.livevd\.com/i.test(href) || /play\.lotusgm\.net/i.test(href)
+            || /\/oe(\/|$|\?)/i.test(href) || /livevd/i.test(href))
           return true;
         if (document.querySelector('.oddeven-hands, .oddeven-hands.open, .table-standings'))
           return true;
@@ -770,35 +1242,151 @@ public sealed class LiveGameService
         hiddenIsBack = !!hid.querySelector('img.bg, img[src*="play-card"]');
       }
 
+      let resultVoid = false;
       const row = document.querySelector('table.table-standings tbody tr, .table-standings tbody tr');
       if (row) {
         const rh = row.querySelector('.round-col h6') || row.querySelector('.round-col');
         const ro = row.querySelector('.opencard-col .cardface');
         const rhc = row.querySelector('.hiddencard-col .cardface');
         const rr = row.querySelector('.result-col');
-        const rn = rh ? (rh.textContent || '').replace(/\D/g, '') : '';
-        if (rn) resultRound = parseInt(rn, 10);
-        resultOpenToken = parseCardface(ro);
-        resultHiddenToken = parseCardface(rhc);
-        resultText = rr ? (rr.textContent || '').trim() : null;
+        const rhText = rh ? (rh.textContent || '').trim() : '';
+        // 「적특」 = void round (no cards / no odd-even result)
+        resultVoid = /적특/.test(rhText);
+        const rn = rhText.replace(/\D/g, '');
+        if (!resultVoid && rn) resultRound = parseInt(rn, 10);
+        if (!resultVoid) {
+          resultOpenToken = parseCardface(ro);
+          resultHiddenToken = parseCardface(rhc);
+          resultText = rr ? (rr.textContent || '').trim() : null;
+        } else {
+          resultText = rhText || '적특';
+        }
       }
 
       return {
         type: 'GAME_SNAP',
         roundId, timerSeconds, openPresent, openFingerprint,
         hiddenSlotPresent, hiddenIsFaceSvg, hiddenIsBack,
-        resultRound, resultOpenToken, resultHiddenToken, resultText,
+        resultRound, resultOpenToken, resultHiddenToken, resultText, resultVoid,
         url: location.href
       };
+    }
+
+    function applyLotusShoeMarksFromWant() {
+      // mn102 only — enabled via C# push (__lotusShoeForceInWatch). sho-005 uses bridge overlay.
+      if (!window.__lotusShoeForceInWatch) return 0;
+      const want = window.__lotusShoeWantRounds;
+      if (!Array.isArray(want) || want.length === 0) return 0;
+      const roundMark = new Set(want.filter(n => Number.isFinite(n) && n > 0));
+      if (roundMark.size === 0) return 0;
+
+      const styleId = 'lotus-shoe-overlay-style';
+      if (!document.getElementById(styleId)) {
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          .lotus-shoe-start {
+            outline: 3px solid #F59E0B !important;
+            outline-offset: 1px !important;
+            border: 2px solid #F59E0B !important;
+            box-shadow: inset 0 0 0 2px rgba(245,158,11,0.85), 0 0 6px rgba(245,158,11,0.7) !important;
+            background-color: rgba(245,158,11,0.28) !important;
+            position: relative !important;
+            z-index: 20 !important;
+          }
+          .lotus-shoe-start::after {
+            content: '1';
+            position: absolute;
+            top: -7px;
+            right: -7px;
+            background: #F59E0B;
+            color: #111;
+            font-size: 10px;
+            font-weight: 700;
+            line-height: 1;
+            padding: 1px 3px;
+            border-radius: 3px;
+            z-index: 21;
+          }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+      }
+
+      const sel = '.road-container .road-h.odd, .road-container .road-h.even, .road-container .road-h:not(.odd-head):not(.even-head), .bead-plate .cell';
+      const nodes = [];
+      for (const part of sel.split(',')) {
+        const p = part.trim();
+        if (!p) continue;
+        document.querySelectorAll(p).forEach(el => nodes.push(el));
+      }
+      document.querySelectorAll('.lotus-shoe-start').forEach(el => el.classList.remove('lotus-shoe-start'));
+      let marked = 0;
+      nodes.forEach(el => {
+        const t = (el.textContent || '').replace(/\D/g, '');
+        if (!t) return;
+        const n = parseInt(t, 10);
+        if (!roundMark.has(n)) return;
+        el.classList.add('lotus-shoe-start');
+        marked++;
+      });
+      window.__lotusApplyShoeMarks = applyLotusShoeMarksFromWant;
+      return marked;
+    }
+
+    function lotusNoticeText(el) {
+      const titleEl = el.querySelector('.el-notification__title, .el-message-box__title, .el-message__title');
+      const bodyEl = el.querySelector('.el-notification__content, .el-message-box__message, .el-message__content');
+      const title = titleEl ? (titleEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const body = bodyEl ? (bodyEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (title && body) return title + '\n' + body;
+      if (body) return body;
+      if (title) return title;
+      return (el.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function lotusNoticeVisible(el) {
+      if (!el) return false;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
+
+    function scanSiteNotices() {
+      const nodes = document.querySelectorAll('.el-notification, .el-message, .el-message-box');
+      nodes.forEach(el => {
+        try {
+          if (!el || el.getAttribute('data-lotus-notice-logged') === '1') return;
+          const wrap = el.closest('.el-message-box__wrapper') || el.parentElement;
+          if (!lotusNoticeVisible(el) && !lotusNoticeVisible(wrap)) return;
+          const text = lotusNoticeText(el);
+          if (!text) return;
+          el.setAttribute('data-lotus-notice-logged', '1');
+          post({ type: 'SITE_NOTICE', message: text });
+        } catch (_) {}
+      });
+    }
+
+    function startSiteNoticeWatch() {
+      if (window.__lotusNoticeWatchStarted) return;
+      window.__lotusNoticeWatchStarted = true;
+      scanSiteNotices();
+      setInterval(scanSiteNotices, 400);
+      try {
+        const obs = new MutationObserver(() => scanSiteNotices());
+        obs.observe(document.documentElement, { childList: true, subtree: true });
+      } catch (_) {}
     }
 
     function startWatch() {
       if (window.__lotusWatchStarted) return;
       window.__lotusWatchStarted = true;
+      window.__lotusApplyShoeMarks = applyLotusShoeMarksFromWant;
       post({ type: 'FrameReady', url: location.href });
       let lastOpenFp = '';
       let lastHiddenFace = false;
       let lastSnapKey = '';
+      let lastShoeStatusKey = '';
 
       const tick = () => {
         try {
@@ -806,12 +1394,32 @@ public sealed class LiveGameService
           const key = [
             st.roundId, st.timerSeconds, st.openPresent, st.openFingerprint,
             st.hiddenSlotPresent, st.hiddenIsFaceSvg, st.resultRound,
-            st.resultOpenToken, st.resultHiddenToken
+            st.resultOpenToken, st.resultHiddenToken, st.resultVoid ? '1' : '0'
           ].join('|');
           if (key !== lastSnapKey) {
             lastSnapKey = key;
             post(st);
           }
+
+          // Shoe-start outline — keep re-applying inside game doc (Vue-safe)
+          try {
+            const marked = applyLotusShoeMarksFromWant();
+            const want = window.__lotusShoeWantRounds;
+            const wantKey = Array.isArray(want) ? want.join(',') : '';
+            const statusKey = wantKey + '|' + marked;
+            if (wantKey && statusKey !== lastShoeStatusKey) {
+              lastShoeStatusKey = statusKey;
+              const nodeCount = document.querySelectorAll(
+                '.road-container .road-h.odd, .road-container .road-h.even, .road-container .road-h').length;
+              post({
+                type: 'SHOE_MARK_STATUS',
+                marked: marked,
+                nodes: nodeCount,
+                want: want,
+                href: location.href
+              });
+            }
+          } catch (_) {}
 
           if (st.openPresent && st.openFingerprint && st.openFingerprint !== lastOpenFp) {
             lastOpenFp = st.openFingerprint;
@@ -862,6 +1470,8 @@ public sealed class LiveGameService
         obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
       } catch (_) {}
     }
+
+    startSiteNoticeWatch();
 
     if (isGameDoc()) {
       startWatch();

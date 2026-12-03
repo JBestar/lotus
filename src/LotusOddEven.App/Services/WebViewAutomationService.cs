@@ -263,13 +263,18 @@ public sealed class WebViewAutomationService
         string? shellFallback = null)
     {
         await EnsureCoreAsync();
-        var gameSel = EscapeJs(gameIframeSelector ?? "iframe[src*='lotus.livevd.com'], iframe[src*='/oe']");
+        var gameSel = EscapeJs(gameIframeSelector
+            ?? "iframe[src*='lotus.livevd.com'], iframe[src*='/oe'], iframe[src*='play.lotusgm.net'], iframe[name='stream_frm']");
         var shellSel = EscapeJs(shellSelector ?? "#game_iframe");
-        var shellFb = EscapeJs(shellFallback ?? "#mini_screen");
-        var mainSel = EscapeJs("iframe[name='mainFrame'], #mini_screen > iframe, #mini_screen iframe");
-        var wrapSel = EscapeJs(".iframewrap");
+        var shellFb = EscapeJs(shellFallback
+            ?? "#mini_screen, .mini-game-frame-container, .scaled-iframe-wrapper");
+        var mainSel = EscapeJs(
+            "iframe[name='mainFrame'], #mini_screen > iframe, #mini_screen iframe, " +
+            "iframe[name='stream_frm'], iframe[src*='play.lotusgm.net']");
+        var wrapSel = EscapeJs(".iframewrap, .scaled-iframe-wrapper");
         var hideSel = EscapeJs(
-            ".header-arr, #leftmenu, #rightmenu, .footer, .footer.only_pc, .hader_top_arr, .top-up-arrow");
+            ".header-arr, #leftmenu, #rightmenu, .footer, .footer.only_pc, .hader_top_arr, .top-up-arrow, " +
+            "header.header, .navbar, .navbar-bottom, .footer_wrap, .under-navbar, .v-navigation-drawer");
 
         return await EvalBoolAsync($$"""
             (() => {
@@ -329,13 +334,23 @@ public sealed class WebViewAutomationService
                 });
               }
 
+              // sho-005 only — mn102 uses CropMn102LetterboxAsync (never this fillParent path).
               if (document.documentElement.getAttribute('data-lotus-crop-active') === '1')
                 return true;
 
               hideChrome();
 
-              let shell = document.querySelector('{{shellSel}}')
-                || document.querySelector('{{shellFb}}');
+              let shell = document.querySelector('{{shellSel}}');
+              if (!shell) {
+                for (const part of '{{shellFb}}'.split(',')) {
+                  shell = document.querySelector(part.trim());
+                  if (shell) break;
+                }
+              }
+              if (!shell) {
+                const g = document.querySelector('{{gameSel}}');
+                shell = g ? g.parentElement : null;
+              }
               if (!shell) return false;
 
               // Reparent to body so position:fixed is viewport-relative
@@ -361,12 +376,15 @@ public sealed class WebViewAutomationService
                 mini.style.setProperty('height', '100%', 'important');
               }
 
-              const mainFrame = (mini || shell).querySelector('{{mainSel}}')
+              let mainFrame = (mini || shell).querySelector('{{mainSel}}')
                 || document.querySelector('{{mainSel}}');
+              if (!mainFrame && shell)
+                mainFrame = shell.querySelector('iframe');
               if (!mainFrame) {
                 document.documentElement.setAttribute('data-lotus-crop-active', '1');
                 return false;
               }
+
               fillParent(mainFrame);
               mainFrame.style.setProperty('position', 'absolute', 'important');
               mainFrame.style.setProperty('border', '0', 'important');
@@ -449,6 +467,294 @@ public sealed class WebViewAutomationService
             """);
     }
 
+    /// <summary>WPF WebView DIP size ≈ CSS px at 100% zoom.</summary>
+    public (double CssW, double CssH) GetViewportCssSize()
+    {
+        if (_webView is null)
+            return (0, 0);
+        return (Math.Max(0, _webView.ActualWidth), Math.Max(0, _webView.ActualHeight));
+    }
+
+    /// <summary>
+    /// mn102 only: force centered letterbox of native 1200×674 game iframe.
+    /// Never uses fillParent/100% stretch. Returns file-ready diagnostics line.
+    /// </summary>
+    public async Task<(bool Ok, string Diagnostics)> CropMn102LetterboxAsync(
+        double viewportCssWidth = 0,
+        double viewportCssHeight = 0)
+    {
+        await EnsureCoreAsync();
+        if (viewportCssWidth < 1 || viewportCssHeight < 1)
+        {
+            var (w, h) = GetViewportCssSize();
+            viewportCssWidth = w;
+            viewportCssHeight = h;
+        }
+
+        // Culture-invariant numbers for JS
+        var vwJs = viewportCssWidth.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var vhJs = viewportCssHeight.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        var raw = await ExecuteScriptAsync($$"""
+            (() => {
+              const DESIGN_W = 1200;
+              const DESIGN_H = 674;
+              const wpfW = {{vwJs}};
+              const wpfH = {{vhJs}};
+
+              function mark(el) {
+                if (!el || el.getAttribute('data-lotus-crop-node') === '1') return;
+                el.setAttribute('data-lotus-prev-style', el.getAttribute('style') || '');
+                el.setAttribute('data-lotus-crop-node', '1');
+              }
+              function diag(path, extra) {
+                const o = Object.assign({
+                  path: path,
+                  ok: false,
+                  wpfW: wpfW, wpfH: wpfH,
+                  jsInnerW: window.innerWidth, jsInnerH: window.innerHeight,
+                  designW: DESIGN_W, designH: DESIGN_H,
+                  mode: document.documentElement.getAttribute('data-lotus-crop-mode') || ''
+                }, extra || {});
+                return JSON.stringify(o);
+              }
+
+              // Always re-enter — never stuck on prior crop-active / fillParent
+              document.documentElement.removeAttribute('data-lotus-crop-active');
+
+              // Hide site chrome (mn102)
+              const hideSel = 'header.header, .navbar, .navbar-bottom, .footer_wrap, .under-navbar, .v-navigation-drawer';
+              document.querySelectorAll(hideSel).forEach(el => {
+                if (el.getAttribute('data-lotus-hide') === '1') return;
+                el.setAttribute('data-lotus-prev-style', el.getAttribute('style') || '');
+                el.setAttribute('data-lotus-hide', '1');
+                el.style.setProperty('display', 'none', 'important');
+              });
+
+              let frame = document.querySelector("iframe[name='stream_frm']")
+                || document.querySelector("iframe[src*='play.lotusgm.net']");
+              if (!frame) {
+                // Prefer iframe already inside our letterbox/reparented shell
+                const shell0 = document.querySelector('[data-lotus-reparented="1"]');
+                if (shell0) frame = shell0.querySelector('iframe');
+              }
+              if (!frame) {
+                return diag('no-frame', { msg: 'stream_frm not found' });
+              }
+
+              const name = String(frame.getAttribute('name') || '');
+              const src = String(frame.getAttribute('src') || '');
+
+              // Shell: reparented container or create stage
+              let shell = document.querySelector('[data-lotus-reparented="1"]')
+                || frame.closest('.mini-game-frame-container')
+                || frame.closest('.scaled-iframe-wrapper')
+                || frame.parentElement;
+              if (!shell) {
+                return diag('no-shell', { name: name, src: src.slice(0, 80) });
+              }
+
+              if (shell.parentElement !== document.body) {
+                const ph = document.getElementById('lotus-crop-placeholder')
+                  || document.querySelector('[data-lotus-placeholder="1"]');
+                if (!ph) {
+                  const placeholder = document.createElement('div');
+                  placeholder.id = 'lotus-crop-placeholder';
+                  placeholder.setAttribute('data-lotus-placeholder', '1');
+                  placeholder.style.cssText = 'display:none!important;';
+                  shell.parentElement.insertBefore(placeholder, shell);
+                }
+                shell.setAttribute('data-lotus-reparented', '1');
+                document.body.appendChild(shell);
+              }
+
+              mark(shell);
+              shell.style.setProperty('position', 'fixed', 'important');
+              shell.style.setProperty('top', '0', 'important');
+              shell.style.setProperty('left', '0', 'important');
+              shell.style.setProperty('right', '0', 'important');
+              shell.style.setProperty('bottom', '0', 'important');
+              shell.style.setProperty('width', '100%', 'important');
+              shell.style.setProperty('height', '100%', 'important');
+              shell.style.setProperty('max-width', 'none', 'important');
+              shell.style.setProperty('max-height', 'none', 'important');
+              shell.style.setProperty('margin', '0', 'important');
+              shell.style.setProperty('z-index', '99999', 'important');
+              shell.style.setProperty('overflow', 'hidden', 'important');
+              shell.style.setProperty('background', '#000', 'important');
+              shell.style.setProperty('display', 'block', 'important');
+
+              // Prefer WPF-measured size; fall back to shell client box
+              const shellW = shell.clientWidth || 0;
+              const shellH = shell.clientHeight || 0;
+              const vw = Math.max(1, wpfW > 1 ? wpfW : shellW || window.innerWidth || DESIGN_W);
+              const vh = Math.max(1, wpfH > 1 ? wpfH : shellH || window.innerHeight || DESIGN_H);
+
+              const scale = Math.min(vw / DESIGN_W, vh / DESIGN_H);
+              const dispW = Math.max(1, Math.floor(DESIGN_W * scale));
+              const dispH = Math.max(1, Math.floor(DESIGN_H * scale));
+              const ox = Math.max(0, Math.floor((vw - dispW) / 2));
+              const oy = Math.max(0, Math.floor((vh - dispH) / 2));
+
+              let host = shell.querySelector('[data-lotus-letterbox="1"]');
+              if (!host) {
+                host = document.createElement('div');
+                host.setAttribute('data-lotus-letterbox', '1');
+                host.setAttribute('data-lotus-crop-node', '1');
+                shell.appendChild(host);
+              }
+              mark(host);
+              host.style.setProperty('position', 'absolute', 'important');
+              host.style.setProperty('left', ox + 'px', 'important');
+              host.style.setProperty('top', oy + 'px', 'important');
+              host.style.setProperty('width', dispW + 'px', 'important');
+              host.style.setProperty('height', dispH + 'px', 'important');
+              host.style.setProperty('overflow', 'hidden', 'important');
+              host.style.setProperty('margin', '0', 'important');
+              host.style.setProperty('padding', '0', 'important');
+              host.style.setProperty('background', '#000', 'important');
+              host.style.setProperty('z-index', '2', 'important');
+
+              if (frame.parentElement !== host)
+                host.appendChild(frame);
+
+              Array.from(shell.children).forEach(ch => {
+                if (ch === host) return;
+                mark(ch);
+                ch.style.setProperty('display', 'none', 'important');
+              });
+
+              frame.setAttribute('data-lotus-design-w', String(DESIGN_W));
+              frame.setAttribute('data-lotus-design-h', String(DESIGN_H));
+              try { frame.removeAttribute('scrolling'); } catch (_) {}
+              frame.scrolling = 'no';
+
+              mark(frame);
+              frame.style.setProperty('display', 'block', 'important');
+              frame.style.setProperty('visibility', 'visible', 'important');
+              frame.style.setProperty('opacity', '1', 'important');
+              frame.style.setProperty('position', 'absolute', 'important');
+              frame.style.setProperty('top', '0', 'important');
+              frame.style.setProperty('left', '0', 'important');
+              frame.style.setProperty('right', 'auto', 'important');
+              frame.style.setProperty('bottom', 'auto', 'important');
+              frame.style.setProperty('width', DESIGN_W + 'px', 'important');
+              frame.style.setProperty('height', DESIGN_H + 'px', 'important');
+              frame.style.setProperty('max-width', 'none', 'important');
+              frame.style.setProperty('max-height', 'none', 'important');
+              frame.style.setProperty('margin', '0', 'important');
+              frame.style.setProperty('border', '0', 'important');
+              frame.style.setProperty('transform', 'scale(' + scale + ')', 'important');
+              frame.style.setProperty('-webkit-transform', 'scale(' + scale + ')', 'important');
+              frame.style.setProperty('transform-origin', 'top left', 'important');
+              frame.style.setProperty('-webkit-transform-origin', 'top left', 'important');
+              frame.style.setProperty('pointer-events', 'auto', 'important');
+              frame.style.setProperty('overflow', 'hidden', 'important');
+
+              const body = document.body;
+              if (body && !body.getAttribute('data-lotus-prev-overflow')) {
+                body.setAttribute('data-lotus-prev-overflow', body.style.overflow || '');
+                body.style.overflow = 'hidden';
+              }
+              document.documentElement.setAttribute('data-lotus-crop-active', '1');
+              document.documentElement.setAttribute('data-lotus-crop-mode', 'mn102-letterbox');
+
+              const fr = frame.getBoundingClientRect();
+              const hr = host.getBoundingClientRect();
+              const sr = shell.getBoundingClientRect();
+              const tf = frame.style.getPropertyValue('transform') || frame.style.transform || '';
+
+              return diag('letterbox', {
+                ok: true,
+                name: name,
+                src: src.slice(0, 96),
+                shellW: shellW, shellH: shellH,
+                vw: vw, vh: vh,
+                scale: scale,
+                dispW: dispW, dispH: dispH,
+                ox: ox, oy: oy,
+                shellRect: [Math.round(sr.x), Math.round(sr.y), Math.round(sr.width), Math.round(sr.height)],
+                hostRect: [Math.round(hr.x), Math.round(hr.y), Math.round(hr.width), Math.round(hr.height)],
+                iframeRect: [Math.round(fr.x), Math.round(fr.y), Math.round(fr.width), Math.round(fr.height)],
+                transform: tf,
+                mode: 'mn102-letterbox'
+              });
+            })()
+            """);
+
+        var json = UnwrapJsonResult(raw);
+        var ok = false;
+        var line = "mn102-crop: (empty)";
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            var root = doc.RootElement;
+            ok = root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+            line = FormatMn102CropDiag(root);
+        }
+        catch (Exception ex)
+        {
+            line = $"mn102-crop: parse-fail raw={Truncate(raw, 200)} err={ex.Message}";
+        }
+
+        return (ok, line);
+    }
+
+    /// <summary>Back-compat wrapper used by MainViewModel poll maintain.</summary>
+    public async Task<bool> EnsureMn102FitScaleCropAsync(double viewportCssWidth = 0, double viewportCssHeight = 0)
+    {
+        var (ok, _) = await CropMn102LetterboxAsync(viewportCssWidth, viewportCssHeight);
+        return ok;
+    }
+
+    public async Task<(bool Ok, string Diagnostics)> EnsureMn102LetterboxWithDiagAsync(
+        double viewportCssWidth = 0,
+        double viewportCssHeight = 0) =>
+        await CropMn102LetterboxAsync(viewportCssWidth, viewportCssHeight);
+
+    private static string FormatMn102CropDiag(JsonElement root)
+    {
+        string G(string name) =>
+            root.TryGetProperty(name, out var p)
+                ? p.ValueKind switch
+                {
+                    JsonValueKind.Number => p.TryGetDouble(out var d) ? d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : p.ToString(),
+                    JsonValueKind.True => "true",
+                    JsonValueKind.False => "false",
+                    JsonValueKind.String => p.GetString() ?? "",
+                    JsonValueKind.Array => p.ToString(),
+                    _ => p.ToString()
+                }
+                : "?";
+
+        return
+            $"mn102-crop path={G("path")} ok={G("ok")} " +
+            $"wpf={G("wpfW")}x{G("wpfH")} jsInner={G("jsInnerW")}x{G("jsInnerH")} shellClient={G("shellW")}x{G("shellH")} " +
+            $"use={G("vw")}x{G("vh")} design={G("designW")}x{G("designH")} scale={G("scale")} " +
+            $"disp={G("dispW")}x{G("dispH")} ox={G("ox")} oy={G("oy")} " +
+            $"shellRect={G("shellRect")} hostRect={G("hostRect")} iframeRect={G("iframeRect")} " +
+            $"transform={G("transform")} mode={G("mode")} name={G("name")} src={G("src")}";
+    }
+
+    private static string UnwrapJsonResult(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw == "null")
+            return "";
+        var text = raw.Trim();
+        if (text.StartsWith('"'))
+        {
+            try { text = JsonSerializer.Deserialize<string>(text) ?? text; }
+            catch { /* keep */ }
+        }
+        return text;
+    }
+
+    private static string Truncate(string? s, int max)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        return s.Length <= max ? s : s[..max] + "…";
+    }
+
     /// <summary>Restores styles / reparent / chrome hide from <see cref="CropGameViewAsync"/>.</summary>
     public async Task RestoreGameViewAsync()
     {
@@ -481,6 +787,15 @@ public sealed class WebViewAutomationService
                 el.removeAttribute('data-lotus-reparented');
               }
 
+              // Unwrap mn102 letterbox host → put iframe back under shell first
+              document.querySelectorAll('[data-lotus-letterbox="1"]').forEach(host => {
+                const parent = host.parentElement;
+                if (!parent) { host.remove(); return; }
+                while (host.firstChild)
+                  parent.insertBefore(host.firstChild, host);
+                host.remove();
+              });
+
               // Move shell back before placeholder
               const shell = document.querySelector('[data-lotus-reparented="1"]');
               const ph = document.getElementById('lotus-crop-placeholder')
@@ -510,6 +825,11 @@ public sealed class WebViewAutomationService
                 body.removeAttribute('data-lotus-prev-overflow');
               }
               document.documentElement.removeAttribute('data-lotus-crop-active');
+              document.documentElement.removeAttribute('data-lotus-crop-mode');
+              document.querySelectorAll('[data-lotus-design-w],[data-lotus-design-h]').forEach(el => {
+                el.removeAttribute('data-lotus-design-w');
+                el.removeAttribute('data-lotus-design-h');
+              });
               return true;
             })()
             """);

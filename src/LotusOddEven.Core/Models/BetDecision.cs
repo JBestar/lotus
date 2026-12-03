@@ -29,6 +29,8 @@ public sealed class SettleResult
     public int StepBefore { get; init; }
     public int StepAfter { get; init; }
     public int Amount { get; init; }
+    /// <summary>False when the site never took the stake. Step still moves; balance does not.</summary>
+    public bool StakeAccepted { get; init; } = true;
     public EnginePhase PhaseAfter { get; init; }
     public string Message { get; init; } = string.Empty;
 }

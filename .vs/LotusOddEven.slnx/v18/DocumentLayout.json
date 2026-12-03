@@ -1,7 +1,12 @@
 {
   "Version": 1,
   "WorkspaceRootPath": "E:\\Lotus\\",
-  "Documents": [],
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{4094574D-B783-80CD-DFCE-B8B0A70E16E8}|src\\LotusOddEven.App\\LotusOddEven.App.csproj|e:\\lotus\\src\\lotusoddeven.app\\lotusoddeven.app.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{4094574D-B783-80CD-DFCE-B8B0A70E16E8}|src\\LotusOddEven.App\\LotusOddEven.App.csproj|solutionrelative:src\\lotusoddeven.app\\lotusoddeven.app.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+    }
+  ],
   "DocumentGroupContainers": [
     {
       "Orientation": 0,
@@ -9,8 +14,22 @@
       "DocumentGroups": [
         {
           "DockedWidth": 236,
-          "SelectedChildIndex": -1,
+          "SelectedChildIndex": 0,
           "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "LotusOddEven.App",
+              "DocumentMoniker": "E:\\Lotus\\src\\LotusOddEven.App\\LotusOddEven.App.csproj",
+              "RelativeDocumentMoniker": "src\\LotusOddEven.App\\LotusOddEven.App.csproj",
+              "ToolTip": "E:\\Lotus\\src\\LotusOddEven.App\\LotusOddEven.App.csproj",
+              "RelativeToolTip": "src\\LotusOddEven.App\\LotusOddEven.App.csproj",
+              "ViewState": "AgIAAA8AAAAAAAAAAAAAABMAAAAcAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
+              "WhenOpened": "2026-12-02T14:25:20.714Z",
+              "EditorCaption": "",
+              "OwnerCaption": "LotusOddEven.App"
+            },
             {
               "$type": "Bookmark",
               "Name": "ST:0:0:{aa2115a1-9712-457b-9047-dbb71ca2cdd2}"
