@@ -29,6 +29,8 @@ public partial class MainWindow : Window
         var vm = new MainViewModel(bridge, automation);
         _vm = vm;
         DataContext = vm;
+        if (!string.IsNullOrEmpty(vm.SitePassword))
+            SitePasswordBox.Password = vm.SitePassword;
         vm.AttachWebView(GameWebView);
 
         // App-server keep-alive (Biking StartKA)

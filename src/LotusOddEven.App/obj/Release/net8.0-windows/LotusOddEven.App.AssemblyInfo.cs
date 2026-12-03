@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LotusOddEven.App")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.1")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0.1+876a6c93d1c20b05229a1b3153d9b1406686337a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0.1+e282d586a103290a479074fde6f2eba5357ea55d")]
 [assembly: System.Reflection.AssemblyProductAttribute("LotusOddEven.App")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LotusOddEven.App")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.1")]

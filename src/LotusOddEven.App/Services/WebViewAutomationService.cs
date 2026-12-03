@@ -225,6 +225,9 @@ public sealed class WebViewAutomationService
             """);
     }
 
+    /// <summary>Evaluates an IIFE in the page and returns its string result.</summary>
+    public Task<string> EvalTextAsync(string iife) => EvalRawAsync(iife);
+
     /// <summary>Returns trimmed textContent of the first matching element (main doc + iframes).</summary>
     public async Task<string> GetTextAsync(string cssSelector)
     {

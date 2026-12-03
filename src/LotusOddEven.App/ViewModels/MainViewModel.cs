@@ -27,6 +27,13 @@ public partial class MainViewModel : ObservableObject
     private readonly ShuffleDetectorService _shuffle = new();
     private readonly BotStateMachineService _stateMachine;
     private readonly AlgorithmCatalogService _catalog = new();
+    private readonly SessionSettingsStore _sessionSettings = new();
+    private bool _loadingSession;
+    private bool _suppressBalanceInput;
+    /// <summary>User-typed virtual bankroll. Settlement must not overwrite the saved value.</summary>
+    private decimal? _enteredVirtualBalance;
+    /// <summary>Decimal odds locked when a virtual bet is placed. 2.00 if unread.</summary>
+    private decimal _pendingVirtualOdds = 2m;
     private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _elapsedTimer;
     private readonly Random _rng = new();
@@ -83,6 +90,7 @@ public partial class MainViewModel : ObservableObject
 
     public MainViewModel(WebViewBridgeService bridge, WebViewAutomationService automation)
     {
+        _loadingSession = true;
         _bridge = bridge;
         _automation = automation;
         _stateMachine = new BotStateMachineService(automation);
@@ -132,6 +140,7 @@ public partial class MainViewModel : ObservableObject
         };
         _elapsedTimer.Start();
 
+        LoadSessionSettings();
         AddLog("프로그램 준비 완료. 수동 로그인 → 미니게임 → 로터스홀짝 진입 후 [시작]을 누르세요.", "시스템");
         AddLog($"카드맵 {_cardMap.Count}장 로드", "시스템");
         // 셔플교정 UI 비활성 — 수동 [셔플확인]으로 다음판→1 확정
@@ -170,6 +179,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _targetStreakCount = 5;
     [ObservableProperty] private bool _isStepFinishEnabled = true;
     [ObservableProperty] private int _stepFinishRound = 8;
+    [ObservableProperty] private bool _isVirtualBetting;
 
     [ObservableProperty] private BettingAlgorithmKind _selectedAlgorithm;
     [ObservableProperty] private AlgorithmProfile? _selectedProfile;
@@ -257,8 +267,13 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _currentStepText = "-단계";
     [ObservableProperty] private string _currentShoeText = "-판";
 
-    /// <summary>null until first Start sync (or manual 설정). Kept after Stop.</summary>
+    /// <summary>null until first Start sync (or manual 설정). Kept after Stop. Virtual ledger while 가상베팅 is on.</summary>
     [ObservableProperty] private decimal? _balance;
+    /// <summary>Text in the 보유금액 box. Editable only while 가상베팅 is on and the bot is stopped.</summary>
+    [ObservableProperty] private string _balanceInput = "";
+    /// <summary>Site wallet. Never mixed into the virtual ledger.</summary>
+    public decimal? RealBalance { get; private set; }
+    private decimal? _realBalanceBaseline;
     /// <summary>CurrentBalance − start-sync baseline. null until first sync.</summary>
     [ObservableProperty] private decimal? _profit;
     [ObservableProperty] private decimal _targetProfit = 100_000;
@@ -268,8 +283,13 @@ public partial class MainViewModel : ObservableObject
     /// <summary>보유금액 captured on Start sync; Profit = Balance − this.</summary>
     private decimal? _balanceBaseline;
 
-    /// <summary>Session baseline for app-server ActiveKeep.</summary>
+    /// <summary>Session baseline for the ledger currently shown (virtual or real).</summary>
     public decimal? GetBalanceBaseline() => _balanceBaseline;
+
+    /// <summary>Site-balance baseline. Kept apart from the virtual ledger.</summary>
+    public decimal? GetRealBaseline() => IsVirtualBetting ? _realBalanceBaseline : _balanceBaseline;
+
+    public bool IsBalanceReadOnly => !IsVirtualBetting || IsBotRunning;
 
     public void AttachWebView(WebView2 webView)
     {
@@ -506,19 +526,24 @@ public partial class MainViewModel : ObservableObject
         // 콤보 선택 시 WebView 이동 (시작 전·WebView 연결 후만)
         if (_webView is not null && !IsBotRunning)
             _ = NavigateAsync();
+        SaveSessionSettings();
     }
 
     partial void OnSelectedAlgorithmChanged(BettingAlgorithmKind value)
     {
         RefreshProfileOptions();
+        if (_loadingSession)
+            return;
         SelectedProfile = ProfileOptions.FirstOrDefault(p => p.Name == "표준")
                           ?? ProfileOptions.FirstOrDefault();
+        SaveSessionSettings();
     }
 
     partial void OnSelectedProfileChanged(AlgorithmProfile? value)
     {
         LoadStepsFromSelectedProfile();
         ApplySettingsToEngine();
+        SaveSessionSettings();
     }
 
     [RelayCommand]
@@ -627,6 +652,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsStartVisible));
         OnPropertyChanged(nameof(IsPauseVisible));
         OnPropertyChanged(nameof(IsSiteDomainEnabled));
+        OnPropertyChanged(nameof(IsBalanceReadOnly));
         StopBotCommand.NotifyCanExecuteChanged();
     }
 
@@ -649,6 +675,17 @@ public partial class MainViewModel : ObservableObject
 
         if (_stateMachine.IsRunning)
             return;
+
+        if (IsVirtualBetting && (Balance is null || string.IsNullOrWhiteSpace(BalanceInput)))
+        {
+            MessageBox.Show(
+                Application.Current?.MainWindow,
+                "보유금액을 입력하고 다시 시작하세요.",
+                AppTitle,
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
 
         // 셔플교정 필수 체크 비활성 — 수동 [셔플확인]으로 첫 슈 시작
         // if (!_shuffle.IsCalibrated)
@@ -693,9 +730,17 @@ public partial class MainViewModel : ObservableObject
         AddLog($"세션 로그: {_sessionLogPath ?? "(생성 실패)"}", "디버그", showInUi: false);
         AddLog("첫 [셔플확인] 전까지 자동베팅 보류", "운영");
 
+        if (IsVirtualBetting)
+        {
+            _balanceBaseline = Balance;
+            Profit = 0;
+            TotalWagered = 0;
+            AddLog($"가상베팅 시작 — 보유 {Balance:N0}", "운영");
+        }
+
         try
         {
-            await SyncBalanceFromPageAsync(setAsSessionBaseline: true);
+            await SyncBalanceFromPageAsync(setAsSessionBaseline: !IsVirtualBetting);
         }
         catch (Exception ex)
         {
@@ -776,6 +821,8 @@ public partial class MainViewModel : ObservableObject
 
     private void ArmBalanceWatch()
     {
+        if (IsVirtualBetting)
+            return;
         _pageBalanceWatchFrom = _lastPageBalance ?? Balance;
         _balanceWatchUntilUtc = DateTime.UtcNow.AddSeconds(BalanceWatchTimeoutSeconds);
         _lastQuietBalancePollUtc = DateTime.MinValue; // poll ASAP next tick
@@ -829,12 +876,25 @@ public partial class MainViewModel : ObservableObject
         }
 
         var changedFromWatch = _pageBalanceWatchFrom is null || amount != _pageBalanceWatchFrom.Value;
+        var realChanged = _lastPageBalance is null || _lastPageBalance != amount;
         _lastPageBalance = amount;
-        Balance = amount;
+        RealBalance = amount;
+
+        if (IsVirtualBetting)
+        {
+            if (_realBalanceBaseline is null)
+                _realBalanceBaseline = amount;
+            if (realChanged && !logOnlyOnChange)
+                AddLog($"실제 보유금 {amount:N0} (가상 장부와 분리)", "보유금");
+            return;
+        }
+
+        SetDisplayedBalance(amount);
 
         if (setAsSessionBaseline || _balanceBaseline is null)
         {
             _balanceBaseline = amount;
+            _realBalanceBaseline = amount;
             Profit = 0;
             AddLog($"보유금액 동기화(기준): {amount:N0} — 손익 0", "보유금");
             return;
@@ -1363,7 +1423,26 @@ public partial class MainViewModel : ObservableObject
                 else if (decision.Place && decision.Side is not null)
                 {
                     NextBetText = decision.Side.Value.ToKorean();
-                    if (decision.Amount <= 0)
+                    if (IsVirtualBetting)
+                    {
+                        _pendingVirtualOdds = await ReadVirtualOddsAsync(decision.Side.Value);
+                        if (decision.Amount <= 0)
+                        {
+                            _engine.ConfirmUnfilledBet();
+                            AddLog(
+                                $"{decision.Reason} / {decision.Side.Value.ToKorean()} 금액 0 — 결과 후 단계 반영",
+                                "가상베팅");
+                        }
+                        else
+                        {
+                            _engine.ConfirmBetPlaced();
+                            TotalWagered += decision.Amount;
+                            AddLog(
+                                $"{decision.Reason} / {decision.Side.Value.ToKorean()} {decision.Amount:N0} 배당 {_pendingVirtualOdds:0.00}",
+                                "가상베팅");
+                        }
+                    }
+                    else if (decision.Amount <= 0)
                     {
                         _engine.ConfirmUnfilledBet();
                         AddLog(
@@ -1604,7 +1683,7 @@ public partial class MainViewModel : ObservableObject
             {
                 var pendingIsStart = _engine.CurrentShoeRound == 1;
                 var settle = _engine.SettleHidden(hidden, shuffleAfter: false);
-                AddLog($"{settle.Message} (결과 {snap.ResultText})", "정산");
+                LogSettle(settle, snap.ResultText);
                 ApplySettleToBalance(settle);
                 RecordStepStats(settle);
                 AppendResultDotFromLastHistory(pendingIsStart);
@@ -1649,7 +1728,7 @@ public partial class MainViewModel : ObservableObject
             settle = played.Settle;
         }
 
-        AddLog($"{settle.Message} (결과 {resultText})", "정산");
+        LogSettle(settle, resultText);
         ApplySettleToBalance(settle);
         RecordStepStats(settle);
         AppendResultDotFromLastHistory(pendingIsStart);
@@ -1945,16 +2024,120 @@ public partial class MainViewModel : ObservableObject
             return;
 
         var bal = Balance ?? _balanceBaseline ?? 0;
-        if (settle.Won)
+        if (IsVirtualBetting && settle.StakeAccepted)
+        {
+            var net = settle.Won
+                ? decimal.Round(settle.Amount * (_pendingVirtualOdds - 1m), 0, MidpointRounding.AwayFromZero)
+                : -settle.Amount;
+            bal += net;
+        }
+        else if (settle.Won)
             bal += settle.Amount;
         else
             bal -= settle.Amount;
 
-        Balance = bal;
+        SetDisplayedBalance(bal);
         if (_balanceBaseline is decimal baseline)
             Profit = bal - baseline;
         else
             Profit = settle.Won ? settle.Amount : -settle.Amount;
+    }
+
+    private void LogSettle(SettleResult settle, string? resultText)
+    {
+        var virtualSettle = IsVirtualBetting && settle.Outcome != BetOutcome.Skip;
+        var oddsNote = virtualSettle ? $" 배당 {_pendingVirtualOdds:0.00}" : "";
+        AddLog(
+            $"{settle.Message}{oddsNote} (결과 {resultText})",
+            virtualSettle ? "가상정산" : "정산");
+    }
+
+    /// <summary>
+    /// sho-005: <c>span.divd</c>. mn102: <c>.items-ratio-color-ratio</c> beside the bet title.
+    /// Falls back to 2.00 when the page value cannot be read.
+    /// </summary>
+    private async Task<decimal> ReadVirtualOddsAsync(BetSide side)
+    {
+        try
+        {
+            var raw = IsMn102Site
+                ? await ReadMn102OddsTextAsync(side)
+                : await ReadSho005OddsTextAsync();
+            if (TryReadOdds(raw, out var odds))
+                return odds;
+        }
+        catch (Exception ex)
+        {
+            AddLog($"배당율 읽기 실패: {ex.Message}", "가상베팅");
+        }
+
+        AddLog("배당율을 읽지 못해 2.00으로 정산합니다.", "가상베팅");
+        return 2m;
+    }
+
+    private async Task<string> ReadSho005OddsTextAsync()
+    {
+        var raw = await _automation.GetTextAsync("center.blue-bg span.divd");
+        if (string.IsNullOrWhiteSpace(raw))
+            raw = await _automation.GetTextAsync("span.divd");
+        return raw;
+    }
+
+    private async Task<string> ReadMn102OddsTextAsync(BetSide side)
+    {
+        var labels = side switch
+        {
+            BetSide.Under => new[] { "언더" },
+            BetSide.Over => new[] { "오버" },
+            BetSide.Red => new[] { "빨강", "레드" },
+            BetSide.Black => new[] { "검정", "블랙" },
+            _ => Array.Empty<string>()
+        };
+        if (labels.Length == 0)
+            return "";
+
+        var wants = string.Join(", ", labels.Select(label => $"'{label.Replace("'", "")}'"));
+        return await _automation.EvalTextAsync($$"""
+            (() => {
+              function collectDocs(rootDoc, out) {
+                out.push(rootDoc);
+                const frames = rootDoc.querySelectorAll('iframe');
+                for (const f of frames) {
+                  try {
+                    const d = f.contentDocument;
+                    if (d) collectDocs(d, out);
+                  } catch (_) {}
+                }
+              }
+              const wants = [{{wants}}];
+              const docs = [];
+              collectDocs(document, docs);
+              for (const doc of docs) {
+                const titles = doc.querySelectorAll('.items-ratio-color-title');
+                for (const t of titles) {
+                  const text = (t.textContent || '').replace(/\s+/g, '').trim();
+                  if (!wants.some(w => text.includes(w))) continue;
+                  const box = t.closest('.mini-bet-items') || t.parentElement;
+                  const ratio = box && box.querySelector('.items-ratio-color-ratio');
+                  if (ratio) return (ratio.textContent || '').trim();
+                }
+              }
+              return '';
+            })()
+            """);
+    }
+
+    private static bool TryReadOdds(string raw, out decimal odds)
+    {
+        var cleaned = raw.Trim();
+        if (decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out odds)
+            && odds > 1m && odds < 20m)
+            return true;
+        if (decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.CurrentCulture, out odds)
+            && odds > 1m && odds < 20m)
+            return true;
+        odds = 0m;
+        return false;
     }
 
     private void SeedSimulatedStreak(BetAxis axis, BetSide side, int priorCardCount)
@@ -2083,6 +2266,7 @@ public partial class MainViewModel : ObservableObject
         {
             var text = message["[사이트통보]".Length..].Trim();
             AddLog(string.IsNullOrWhiteSpace(text) ? message : text, "사이트");
+            StopIfLoggedOut(string.IsNullOrWhiteSpace(text) ? message : text);
             return;
         }
 
@@ -2093,7 +2277,9 @@ public partial class MainViewModel : ObservableObject
             var idx = message.IndexOf(']');
             if (idx >= 0 && idx + 1 < message.Length)
                 text = message[(idx + 1)..].Trim();
-            AddLog(string.IsNullOrWhiteSpace(text) ? message : text, "사이트");
+            var notice = string.IsNullOrWhiteSpace(text) ? message : text;
+            AddLog(notice, "사이트");
+            StopIfLoggedOut(notice);
             return;
         }
 
@@ -2180,8 +2366,156 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    partial void OnIsUnderOverEnabledChanged(bool value) => ApplySettingsToEngine();
-    partial void OnIsRedBlackEnabledChanged(bool value) => ApplySettingsToEngine();
-    partial void OnTargetStreakCountChanged(int value) => ApplySettingsToEngine();
-    partial void OnStepFinishRoundChanged(int value) => ApplySettingsToEngine();
+    partial void OnTargetProfitChanged(decimal value) => SaveSessionSettings();
+    partial void OnStopLossChanged(decimal value) => SaveSessionSettings();
+    partial void OnSiteUserIdChanged(string value) => SaveSessionSettings();
+    partial void OnSitePasswordChanged(string value) => SaveSessionSettings();
+    partial void OnIsUnderOverEnabledChanged(bool value)
+    {
+        ApplySettingsToEngine();
+        SaveSessionSettings();
+    }
+    partial void OnIsRedBlackEnabledChanged(bool value)
+    {
+        ApplySettingsToEngine();
+        SaveSessionSettings();
+    }
+    partial void OnTargetStreakCountChanged(int value)
+    {
+        ApplySettingsToEngine();
+        SaveSessionSettings();
+    }
+    partial void OnStepFinishRoundChanged(int value)
+    {
+        ApplySettingsToEngine();
+        SaveSessionSettings();
+    }
+
+    partial void OnIsVirtualBettingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsBalanceReadOnly));
+        if (_loadingSession)
+            return;
+        if (value && _enteredVirtualBalance is decimal entered)
+            SetDisplayedBalance(entered);
+        else if (!value && RealBalance is decimal real)
+        {
+            SetDisplayedBalance(real);
+            if (_realBalanceBaseline is decimal baseline)
+            {
+                _balanceBaseline = baseline;
+                Profit = real - baseline;
+            }
+        }
+        SaveSessionSettings();
+    }
+
+    partial void OnBalanceInputChanged(string value)
+    {
+        if (_suppressBalanceInput || !IsVirtualBetting)
+            return;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Balance = null;
+            _enteredVirtualBalance = null;
+            SaveSessionSettings();
+            return;
+        }
+        if (!TryParseMoney(value, out var amount))
+            return;
+        Balance = amount;
+        _enteredVirtualBalance = amount;
+        SaveSessionSettings();
+    }
+
+    private void StopIfLoggedOut(string notice)
+    {
+        if (!IsBotRunning)
+            return;
+        if (notice.Contains("로그아웃", StringComparison.Ordinal)
+            || notice.Contains("인증만료", StringComparison.Ordinal)
+            || notice.Contains("다시 로그인", StringComparison.Ordinal))
+        {
+            AddLog("로그아웃 통보 — 자동 정지", "운영");
+            StopBot();
+        }
+    }
+
+    private void SetDisplayedBalance(decimal? amount)
+    {
+        Balance = amount;
+        _suppressBalanceInput = true;
+        BalanceInput = amount is decimal n ? n.ToString("N0", CultureInfo.CurrentCulture) : "";
+        _suppressBalanceInput = false;
+    }
+
+    private void LoadSessionSettings()
+    {
+        _loadingSession = true;
+        try
+        {
+            var saved = _sessionSettings.Load();
+            TargetProfit = saved.TargetProfit;
+            StopLoss = saved.StopLoss;
+            if (!string.IsNullOrWhiteSpace(saved.SiteDomain))
+                SiteDomain = saved.SiteDomain;
+            SiteUserId = saved.SiteUserId ?? "";
+            SitePassword = saved.SitePassword ?? "";
+            IsUnderOverEnabled = saved.UnderOver;
+            IsRedBlackEnabled = saved.RedBlack;
+            if (saved.TargetStreak > 0)
+                TargetStreakCount = saved.TargetStreak;
+            if (saved.StepFinishRound > 0)
+                StepFinishRound = saved.StepFinishRound;
+            if (Enum.TryParse<BettingAlgorithmKind>(saved.Algorithm, out var algorithm))
+                SelectedAlgorithm = algorithm;
+            if (!string.IsNullOrWhiteSpace(saved.ProfileName))
+            {
+                SelectedProfile = ProfileOptions.FirstOrDefault(p => p.Name == saved.ProfileName)
+                                  ?? SelectedProfile;
+            }
+            IsVirtualBetting = saved.VirtualBetting;
+            var entered = saved.EnteredVirtualBalance ?? saved.VirtualBalance;
+            if (entered is decimal typed)
+            {
+                _enteredVirtualBalance = typed;
+                if (saved.VirtualBetting)
+                    SetDisplayedBalance(typed);
+            }
+        }
+        finally
+        {
+            _loadingSession = false;
+        }
+    }
+
+    private void SaveSessionSettings()
+    {
+        if (_loadingSession)
+            return;
+        try
+        {
+            _sessionSettings.Save(new SessionSettings
+            {
+                TargetProfit = TargetProfit,
+                StopLoss = StopLoss,
+                VirtualBetting = IsVirtualBetting,
+                EnteredVirtualBalance = _enteredVirtualBalance,
+                VirtualBalance = _enteredVirtualBalance,
+                SiteDomain = SiteDomain,
+                SiteUserId = SiteUserId,
+                SitePassword = SitePassword,
+                Algorithm = SelectedAlgorithm.ToString(),
+                ProfileName = SelectedProfile?.Name ?? "",
+                UnderOver = IsUnderOverEnabled,
+                RedBlack = IsRedBlackEnabled,
+                TargetStreak = TargetStreakCount,
+                StepFinishRound = StepFinishRound
+            });
+        }
+        catch
+        {
+            // Disk errors must not stop betting.
+        }
+    }
 }

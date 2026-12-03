@@ -542,6 +542,12 @@
                             <DataTrigger Binding="{Binding Level}" Value="정산">
                               <Setter Property="Foreground" Value="#4ADE80" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="가상베팅">
+                              <Setter Property="Foreground" Value="#38BDF8" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="가상정산">
+                              <Setter Property="Foreground" Value="#4ADE80" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Level}" Value="보유금">
                               <Setter Property="Foreground" Value="#2DD4BF" />
                             </DataTrigger>
@@ -579,6 +585,12 @@
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Level}" Value="베팅">
                               <Setter Property="Foreground" Value="#E0F2FE" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="가상베팅">
+                              <Setter Property="Foreground" Value="#E0F2FE" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="가상정산">
+                              <Setter Property="Foreground" Value="#D1FAE5" />
                             </DataTrigger>
                           </Style.Triggers>
                         </Style>
@@ -752,7 +764,8 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="보유금액" Style="{StaticResource FieldLabel}" />
                     <TextBox Grid.Column="1" Style="{StaticResource DarkBox}"
-                             Text="{Binding Balance, StringFormat=N0, TargetNullValue='', UpdateSourceTrigger=PropertyChanged}" />
+                             IsReadOnly="{Binding IsBalanceReadOnly}"
+                             Text="{Binding BalanceInput, UpdateSourceTrigger=PropertyChanged}" />
                     <Button Grid.Column="2" Content="설정" Style="{StaticResource SetBtn}" Command="{Binding ApplyBalanceCommand}" />
                   </Grid>
                   <Grid Margin="0,0,0,4">
@@ -810,6 +823,9 @@
                     <CheckBox Content="언더/오버" IsChecked="{Binding IsUnderOverEnabled}"
                               Foreground="{StaticResource TextMain}" Margin="0,0,14,4" />
                     <CheckBox Content="레드/블랙" IsChecked="{Binding IsRedBlackEnabled}"
+                              Foreground="{StaticResource TextMain}" Margin="0,0,14,4" />
+                    <CheckBox Content="가상베팅" IsChecked="{Binding IsVirtualBetting}"
+                              IsEnabled="{Binding IsSiteDomainEnabled}"
                               Foreground="{StaticResource TextMain}" Margin="0,0,14,4" />
                   </WrapPanel>
 

@@ -10,11 +10,11 @@ public sealed class MainKeepAliveSource : IAppKeepAliveSource
     public MainKeepAliveSource(MainViewModel vm) => _vm = vm;
 
     public bool IsAutoRunning => _vm.IsBotRunning;
-    public bool IsRealMode => true;
-    public long StartMoney => (long)(_vm.GetBalanceBaseline() ?? 0);
-    public long CurrentMoney => (long)(_vm.Balance ?? 0);
-    public long VirtualStartMoney => 0;
-    public long VirtualCurrentMoney => 0;
+    public bool IsRealMode => !_vm.IsVirtualBetting;
+    public long StartMoney => (long)(_vm.GetRealBaseline() ?? 0);
+    public long CurrentMoney => (long)(_vm.RealBalance ?? 0);
+    public long VirtualStartMoney => _vm.IsVirtualBetting ? (long)(_vm.GetBalanceBaseline() ?? 0) : 0;
+    public long VirtualCurrentMoney => _vm.IsVirtualBetting ? (long)(_vm.Balance ?? 0) : 0;
     public string BettingDomain => _vm.SiteDomain ?? "";
     public string BettingUserId => _vm.SiteUserId ?? "";
 }

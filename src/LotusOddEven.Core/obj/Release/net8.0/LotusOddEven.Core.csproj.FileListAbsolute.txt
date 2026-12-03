@@ -12,3 +12,6 @@ E:\Lotus\src\LotusOddEven.Core\obj\Release\net8.0\refint\LotusOddEven.Core.dll
 E:\Lotus\src\LotusOddEven.Core\obj\Release\net8.0\LotusOddEven.Core.pdb
 E:\Lotus\src\LotusOddEven.Core\obj\Release\net8.0\ref\LotusOddEven.Core.dll
 E:\Lotus\src\LotusOddEven.Core\obj\Release\net8.0\LotusOdd.DC3CE24F.Up2Date
+E:\Lotus\_build_tmp\virtualcheck\LotusOddEven.Core.deps.json
+E:\Lotus\_build_tmp\virtualcheck\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\virtualcheck\LotusOddEven.Core.pdb
