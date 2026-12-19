@@ -20,10 +20,13 @@ if "%VERSION%"=="" (
 set OUT_DIR=.\publish\lotus-%VERSION%
 
 echo.
-echo [1/3] 기존 %OUT_DIR% 폴더 정리 중...
+echo [0/4] 실행 중인 앱 종료 중...
+taskkill /f /im LotusOddEven.App.exe > nul 2>&1
+dotnet build-server shutdown > nul 2>&1
+echo [1/4] 기존 %OUT_DIR% 폴더 정리 중...
 if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
 
-echo [2/3] Release 빌드 및 배포 파일 생성 중 (한국어/영어 전용, PDB 제외)...
+echo [2/4] Release 빌드 및 배포 파일 생성 중 (한국어/영어 전용, PDB 제외)...
 dotnet publish src\LotusOddEven.App\LotusOddEven.App.csproj ^
   -c Release ^
   -r win-x64 ^
@@ -31,7 +34,7 @@ dotnet publish src\LotusOddEven.App\LotusOddEven.App.csproj ^
   -p:PublishSingleFile=false ^
   -p:DebugType=None ^
   -p:DebugSymbols=false ^
-  -p:SatelliteResourceLanguages="ko;en" ^
+  -p:SatelliteResourceLanguages="ko%3Ben" ^
   -o "%OUT_DIR%"
 
 if %errorlevel% neq 0 (
@@ -41,8 +44,23 @@ if %errorlevel% neq 0 (
     exit /b
 )
 
-echo [3/3] 잔여 PDB 파일 최종 확인 및 정리 중...
+echo [3/4] 잔여 PDB 파일 최종 확인 및 정리 중...
 del /s /q "%OUT_DIR%\*.pdb" > nul 2>&1
+
+echo [4/4] 카드맵 포함 중...
+set CARD_MAP=%~dp0appdata\card_map.json
+if not exist "%CARD_MAP%" (
+    echo [오류] 카드맵 파일이 없습니다: %CARD_MAP%
+    pause
+    exit /b
+)
+if not exist "%OUT_DIR%\appdata" mkdir "%OUT_DIR%\appdata"
+copy /y "%CARD_MAP%" "%OUT_DIR%\appdata\card_map.json" > nul
+if %errorlevel% neq 0 (
+    echo [오류] 카드맵 복사에 실패했습니다.
+    pause
+    exit /b
+)
 
 echo.
 echo ========================================================

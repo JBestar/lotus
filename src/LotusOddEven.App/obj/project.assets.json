@@ -38,7 +38,47 @@
           }
         }
       },
-      "LotusOddEven.Core/1.0.0": {
+      "LotusOddEven.Core/1.0.0.2": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v8.0",
+        "dependencies": {
+          "CommunityToolkit.Mvvm": "8.4.2"
+        },
+        "compile": {
+          "bin/placeholder/LotusOddEven.Core.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/LotusOddEven.Core.dll": {}
+        }
+      }
+    },
+    "net8.0-windows/win-x64": {
+      "CommunityToolkit.Mvvm/8.4.2": {
+        "type": "package",
+        "compile": {
+          "lib/net8.0/CommunityToolkit.Mvvm.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net8.0/CommunityToolkit.Mvvm.dll": {
+            "related": ".xml"
+          }
+        },
+        "build": {
+          "buildTransitive/CommunityToolkit.Mvvm.targets": {}
+        }
+      },
+      "Microsoft.Web.WebView2/1.0.4370.26": {
+        "type": "package",
+        "native": {
+          "runtimes/win-x64/native/WebView2Loader.dll": {}
+        },
+        "build": {
+          "buildTransitive/Microsoft.Web.WebView2.targets": {}
+        }
+      },
+      "LotusOddEven.Core/1.0.0.2": {
         "type": "project",
         "framework": ".NETCoreApp,Version=v8.0",
         "dependencies": {
@@ -191,7 +231,7 @@
         "tools/wv2winrt/zh-Hant/System.CommandLine.resources.dll"
       ]
     },
-    "LotusOddEven.Core/1.0.0": {
+    "LotusOddEven.Core/1.0.0.2": {
       "type": "project",
       "path": "../LotusOddEven.Core/LotusOddEven.Core.csproj",
       "msbuildProject": "../LotusOddEven.Core/LotusOddEven.Core.csproj"
@@ -200,7 +240,7 @@
   "projectFileDependencyGroups": {
     "net8.0-windows": [
       "CommunityToolkit.Mvvm >= 8.4.2",
-      "LotusOddEven.Core >= 1.0.0",
+      "LotusOddEven.Core >= 1.0.0.2",
       "Microsoft.Web.WebView2 >= 1.0.4370.26"
     ]
   },
@@ -209,7 +249,7 @@
     "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
-    "version": "1.0.0.1",
+    "version": "1.0.0.2",
     "restore": {
       "projectUniqueName": "E:\\Lotus\\src\\LotusOddEven.App\\LotusOddEven.App.csproj",
       "projectName": "LotusOddEven.App",
@@ -281,6 +321,20 @@
         ],
         "assetTargetFallback": true,
         "warn": true,
+        "downloadDependencies": [
+          {
+            "name": "Microsoft.AspNetCore.App.Runtime.win-x64",
+            "version": "[8.0.34, 8.0.34]"
+          },
+          {
+            "name": "Microsoft.NETCore.App.Runtime.win-x64",
+            "version": "[8.0.34, 8.0.34]"
+          },
+          {
+            "name": "Microsoft.WindowsDesktop.App.Runtime.win-x64",
+            "version": "[8.0.34, 8.0.34]"
+          }
+        ],
         "frameworkReferences": {
           "Microsoft.NETCore.App": {
             "privateAssets": "all"
@@ -290,6 +344,11 @@
           }
         },
         "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+      }
+    },
+    "runtimes": {
+      "win-x64": {
+        "#import": []
       }
     }
   }

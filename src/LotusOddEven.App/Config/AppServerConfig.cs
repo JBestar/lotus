@@ -5,7 +5,7 @@ namespace LotusOddEven.App.Config;
 /// </summary>
 public static class AppServerConfig
 {
-    public const string AppServer = "http://42.125.249.227:8800/";
+    public const string AppServer = "http://42.125.249.230:8800/";
     public const string AppName = "lotus";
     public const string AppServerUrl = AppName + "/";
 
