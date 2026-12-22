@@ -68,7 +68,7 @@ namespace LotusOddEven.App.Views {
                 return;
             }
             _contentLoaded = true;
-            System.Uri resourceLocater = new System.Uri("/LotusOddEven.App;V1.0.0.2;component/views/cardlearnwindow.xaml", System.UriKind.Relative);
+            System.Uri resourceLocater = new System.Uri("/LotusOddEven.App;V1.0.0.3;component/views/cardlearnwindow.xaml", System.UriKind.Relative);
             
             #line 1 "..\..\..\..\Views\CardLearnWindow.xaml"
             System.Windows.Application.LoadComponent(this, resourceLocater);

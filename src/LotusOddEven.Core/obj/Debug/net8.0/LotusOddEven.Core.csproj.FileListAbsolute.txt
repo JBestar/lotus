@@ -27,3 +27,6 @@ E:\Lotus\src\LotusOddEven.App\bin\compilecheck5\LotusOddEven.Core.pdb
 E:\Lotus\src\LotusOddEven.App\bin\compilecheck6\LotusOddEven.Core.deps.json
 E:\Lotus\src\LotusOddEven.App\bin\compilecheck6\LotusOddEven.Core.dll
 E:\Lotus\src\LotusOddEven.App\bin\compilecheck6\LotusOddEven.Core.pdb
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.Core.deps.json
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.Core.pdb

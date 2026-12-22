@@ -182,16 +182,16 @@ public sealed class AppServerClient : IDisposable
         {
             using var content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["run"] = src.IsAutoRunning ? "1" : "0",
-                ["dom"] = src.BettingDomain ?? "",
-                ["user"] = src.BettingUserId ?? "",
-                ["bet"] = src.IsRealMode ? "1" : "0",
-                ["m_bg"] = src.StartMoney.ToString(),
-                ["m_cr"] = src.CurrentMoney.ToString(),
-                ["v_bg"] = src.VirtualStartMoney.ToString(),
-                ["v_cr"] = src.VirtualCurrentMoney.ToString(),
-                ["tit"] = AppServerConfig.AppName,
-                ["ver"] = GetLocalVersion(),
+                ["running"] = src.IsAutoRunning ? "1" : "0",
+                ["betting_domain"] = src.BettingDomain ?? "",
+                ["betting_user"] = src.BettingUserId ?? "",
+                ["betting"] = src.IsRealMode ? "1" : "0",
+                ["money_begin"] = src.StartMoney.ToString(),
+                ["money_current"] = src.CurrentMoney.ToString(),
+                ["virtual_begin"] = src.VirtualStartMoney.ToString(),
+                ["virtual_current"] = src.VirtualCurrentMoney.ToString(),
+                ["app_title"] = AppServerConfig.AppName,
+                ["app_version"] = GetLocalVersion(),
             });
 
             using var resp = await _http.PostAsync(AppServerConfig.KeepAliveUrl, content, ct).ConfigureAwait(false);

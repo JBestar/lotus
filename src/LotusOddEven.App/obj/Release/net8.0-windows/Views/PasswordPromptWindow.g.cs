@@ -68,7 +68,7 @@ namespace LotusOddEven.App.Views {
                 return;
             }
             _contentLoaded = true;
-            System.Uri resourceLocater = new System.Uri("/LotusOddEven.App;V1.0.0.2;component/views/passwordpromptwindow.xaml", System.UriKind.Relative);
+            System.Uri resourceLocater = new System.Uri("/LotusOddEven.App;V1.0.0.3;component/views/passwordpromptwindow.xaml", System.UriKind.Relative);
             
             #line 1 "..\..\..\..\Views\PasswordPromptWindow.xaml"
             System.Windows.Application.LoadComponent(this, resourceLocater);

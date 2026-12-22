@@ -1,3 +1,5 @@
-2026/12/09-15:05:00.637 9ce0 Reusing MANIFEST E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default\Local Storage\leveldb/MANIFEST-000001
-2026/12/09-15:05:00.640 9ce0 Recovering log #4
-2026/12/09-15:05:00.644 9ce0 Reusing old log E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default\Local Storage\leveldb/000004.log 
+2026/12/22-19:15:51.067 a7c4 Recovering log #17
+2026/12/22-19:15:51.067 a7c4 Level-0 table #19: started
+2026/12/22-19:15:51.070 a7c4 Level-0 table #19: 1346 bytes OK
+2026/12/22-19:15:51.080 a7c4 Delete type=0 #17
+2026/12/22-19:15:51.080 a7c4 Delete type=3 #15

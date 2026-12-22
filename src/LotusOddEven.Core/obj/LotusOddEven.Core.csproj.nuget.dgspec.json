@@ -5,7 +5,7 @@
   },
   "projects": {
     "E:\\Lotus\\src\\LotusOddEven.Core\\LotusOddEven.Core.csproj": {
-      "version": "1.0.0.2",
+      "version": "1.0.0",
       "restore": {
         "projectUniqueName": "E:\\Lotus\\src\\LotusOddEven.Core\\LotusOddEven.Core.csproj",
         "projectName": "LotusOddEven.Core",
@@ -69,31 +69,12 @@
           ],
           "assetTargetFallback": true,
           "warn": true,
-          "downloadDependencies": [
-            {
-              "name": "Microsoft.AspNetCore.App.Runtime.win-x64",
-              "version": "[8.0.34, 8.0.34]"
-            },
-            {
-              "name": "Microsoft.NETCore.App.Runtime.win-x64",
-              "version": "[8.0.34, 8.0.34]"
-            },
-            {
-              "name": "Microsoft.WindowsDesktop.App.Runtime.win-x64",
-              "version": "[8.0.34, 8.0.34]"
-            }
-          ],
           "frameworkReferences": {
             "Microsoft.NETCore.App": {
               "privateAssets": "all"
             }
           },
           "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
-        }
-      },
-      "runtimes": {
-        "win-x64": {
-          "#import": []
         }
       }
     }

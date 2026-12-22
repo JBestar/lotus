@@ -1,3 +1,3 @@
-2026/12/09-15:15:27.617 90bc Reusing MANIFEST E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default\Sync Data\LevelDB/MANIFEST-000001
-2026/12/09-15:15:27.618 90bc Recovering log #3
-2026/12/09-15:15:27.618 90bc Reusing old log E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default\Sync Data\LevelDB/000003.log 
+2026/12/22-19:21:07.259 a31c Recovering log #13
+2026/12/22-19:21:07.265 a31c Delete type=0 #13
+2026/12/22-19:21:07.265 a31c Delete type=3 #12

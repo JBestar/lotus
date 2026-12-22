@@ -1,3 +1,5 @@
-2026/12/09-15:15:27.637 ad50 Reusing MANIFEST E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default\shared_proto_db/MANIFEST-000001
-2026/12/09-15:15:27.637 ad50 Recovering log #3
-2026/12/09-15:15:27.637 ad50 Reusing old log E:\Lotus\src\LotusOddEven.App\bin\Release\net8.0-windows\LotusOddEven.App.exe.WebView2\EBWebView\Default\shared_proto_db/000003.log 
+2026/12/22-19:21:07.289 9d88 Recovering log #16
+2026/12/22-19:21:07.289 9d88 Level-0 table #18: started
+2026/12/22-19:21:07.289 9d88 Level-0 table #18: 0 bytes OK
+2026/12/22-19:21:07.294 9d88 Delete type=0 #16
+2026/12/22-19:21:07.294 9d88 Delete type=3 #14

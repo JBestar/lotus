@@ -63,3 +63,12 @@ E:\Lotus\src\LotusOddEven.App\bin\compilecheck\LotusOddEven.Core.pdb
 E:\Lotus\src\LotusOddEven.App\bin\compilecheck\Microsoft.Web.WebView2.Core.xml
 E:\Lotus\src\LotusOddEven.App\bin\compilecheck\Microsoft.Web.WebView2.WinForms.xml
 E:\Lotus\src\LotusOddEven.App\bin\compilecheck\Microsoft.Web.WebView2.Wpf.xml
+E:\Lotus\_build_tmp\kacheck\runtimes\win-x86\native\WebView2Loader.dll
+E:\Lotus\_build_tmp\kacheck\runtimes\win-x64\native\WebView2Loader.dll
+E:\Lotus\_build_tmp\kacheck\runtimes\win-arm64\native\WebView2Loader.dll
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.App.exe
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.App.deps.json
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.App.runtimeconfig.json
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.App.runtimeconfig.dev.json
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.App.dll
+E:\Lotus\_build_tmp\kacheck\LotusOddEven.App.pdb
