@@ -9,6 +9,7 @@ using LotusOddEven.App.Config;
 using LotusOddEven.App.Services;
 using LotusOddEven.App.ViewModels;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 
 namespace LotusOddEven.App.Views;
 
@@ -23,6 +24,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // Must be set before the first EnsureCoreWebView2Async; keeps browser data out of the exe folder.
+        GameWebView.CreationProperties = new CoreWebView2CreationProperties
+        {
+            UserDataFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LotusOddEven", "WebView2"),
+        };
 
         var bridge = new WebViewBridgeService(new DefaultGameDomSelectors());
         var automation = new WebViewAutomationService();

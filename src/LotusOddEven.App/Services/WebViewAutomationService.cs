@@ -255,6 +255,12 @@ public sealed class WebViewAutomationService
             """);
     }
 
+    /// <summary>True when the current document is the sho-001 / sho-005 Vue mini-game layout.</summary>
+    public Task<bool> HasSho001LayoutAsync() =>
+        EvalBoolAsync("""
+            (() => !!document.querySelector('iframe.mini-game-frame__iframe, .mini-game-frame'))()
+            """);
+
     /// <summary>
     /// Full-screen crop through nested frames:
     /// hide site chrome → move #game_iframe to body → fill mainFrame → .iframewrap → lotus iframe.
@@ -703,6 +709,241 @@ public sealed class WebViewAutomationService
         return (ok, line);
     }
 
+    /// <summary>
+    /// sho-001 / sho-005 Vue: letterbox native 1024×558 iframe after clearing the site scale wrapper.
+    /// Betting slip stays in the DOM so JS clicks still work.
+    /// </summary>
+    public async Task<(bool Ok, string Diagnostics)> CropSho001LetterboxAsync(
+        double viewportCssWidth = 0,
+        double viewportCssHeight = 0)
+    {
+        await EnsureCoreAsync();
+        if (viewportCssWidth < 1 || viewportCssHeight < 1)
+        {
+            var (w, h) = GetViewportCssSize();
+            viewportCssWidth = w;
+            viewportCssHeight = h;
+        }
+
+        var vwJs = viewportCssWidth.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var vhJs = viewportCssHeight.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        var raw = await ExecuteScriptAsync($$"""
+            (() => {
+              const DESIGN_W = 1024;
+              const DESIGN_H = 558;
+              const wpfW = {{vwJs}};
+              const wpfH = {{vhJs}};
+
+              function mark(el) {
+                if (!el || el.getAttribute('data-lotus-crop-node') === '1') return;
+                el.setAttribute('data-lotus-prev-style', el.getAttribute('style') || '');
+                el.setAttribute('data-lotus-crop-node', '1');
+              }
+              function diag(path, extra) {
+                const o = Object.assign({
+                  path: path,
+                  ok: false,
+                  wpfW: wpfW, wpfH: wpfH,
+                  jsInnerW: window.innerWidth, jsInnerH: window.innerHeight,
+                  designW: DESIGN_W, designH: DESIGN_H,
+                  mode: document.documentElement.getAttribute('data-lotus-crop-mode') || ''
+                }, extra || {});
+                return JSON.stringify(o);
+              }
+
+              document.documentElement.removeAttribute('data-lotus-crop-active');
+
+              const hideSel = '.app-header, header.app-header, .left-sidebar, .mini-game-tabs, .route-refresh-bar, .app-header__notice';
+              document.querySelectorAll(hideSel).forEach(el => {
+                if (el.getAttribute('data-lotus-hide') === '1') return;
+                el.setAttribute('data-lotus-prev-style', el.getAttribute('style') || '');
+                el.setAttribute('data-lotus-hide', '1');
+                el.style.setProperty('display', 'none', 'important');
+              });
+
+              let frame = document.querySelector('iframe.mini-game-frame__iframe')
+                || document.querySelector('.mini-game-frame iframe');
+              if (!frame) {
+                return diag('no-frame', { msg: 'mini-game-frame iframe not found' });
+              }
+
+              const src = String(frame.getAttribute('src') || '');
+              let shell = document.querySelector('[data-lotus-reparented="1"]')
+                || frame.closest('.mini-game-frame')
+                || frame.closest('.mini-game-desktop__left')
+                || frame.parentElement;
+              if (!shell) {
+                return diag('no-shell', { src: src.slice(0, 80) });
+              }
+
+              if (shell.parentElement !== document.body) {
+                const ph = document.getElementById('lotus-crop-placeholder')
+                  || document.querySelector('[data-lotus-placeholder="1"]');
+                if (!ph) {
+                  const placeholder = document.createElement('div');
+                  placeholder.id = 'lotus-crop-placeholder';
+                  placeholder.setAttribute('data-lotus-placeholder', '1');
+                  placeholder.style.cssText = 'display:none!important;';
+                  shell.parentElement.insertBefore(placeholder, shell);
+                }
+                shell.setAttribute('data-lotus-reparented', '1');
+                document.body.appendChild(shell);
+              }
+
+              mark(shell);
+              shell.style.setProperty('position', 'fixed', 'important');
+              shell.style.setProperty('top', '0', 'important');
+              shell.style.setProperty('left', '0', 'important');
+              shell.style.setProperty('right', '0', 'important');
+              shell.style.setProperty('bottom', '0', 'important');
+              shell.style.setProperty('width', '100%', 'important');
+              shell.style.setProperty('height', '100%', 'important');
+              shell.style.setProperty('max-width', 'none', 'important');
+              shell.style.setProperty('max-height', 'none', 'important');
+              shell.style.setProperty('margin', '0', 'important');
+              shell.style.setProperty('z-index', '99999', 'important');
+              shell.style.setProperty('overflow', 'hidden', 'important');
+              shell.style.setProperty('background', '#000', 'important');
+              shell.style.setProperty('display', 'block', 'important');
+              shell.style.setProperty('transform', 'none', 'important');
+
+              const mask = shell.querySelector('.mini-game-frame__mask')
+                || document.querySelector('.mini-game-frame__mask');
+              if (mask) {
+                mark(mask);
+                mask.style.setProperty('display', 'none', 'important');
+              }
+
+              const wrapper = shell.querySelector('.mini-game-frame__wrapper')
+                || (frame.parentElement && frame.parentElement.parentElement);
+              if (wrapper) {
+                mark(wrapper);
+                wrapper.style.setProperty('position', 'absolute', 'important');
+                wrapper.style.setProperty('inset', '0', 'important');
+                wrapper.style.setProperty('left', '0', 'important');
+                wrapper.style.setProperty('top', '0', 'important');
+                wrapper.style.setProperty('width', '100%', 'important');
+                wrapper.style.setProperty('height', '100%', 'important');
+                wrapper.style.setProperty('overflow', 'hidden', 'important');
+                wrapper.style.setProperty('transform', 'none', 'important');
+              }
+
+              const scaler = frame.parentElement;
+              const shellW = shell.clientWidth || 0;
+              const shellH = shell.clientHeight || 0;
+              const vw = Math.max(1, wpfW > 1 ? wpfW : shellW || window.innerWidth || DESIGN_W);
+              const vh = Math.max(1, wpfH > 1 ? wpfH : shellH || window.innerHeight || DESIGN_H);
+              const scale = Math.min(vw / DESIGN_W, vh / DESIGN_H);
+              const dispW = Math.max(1, Math.floor(DESIGN_W * scale));
+              const dispH = Math.max(1, Math.floor(DESIGN_H * scale));
+              const ox = Math.max(0, Math.floor((vw - dispW) / 2));
+              const oy = Math.max(0, Math.floor((vh - dispH) / 2));
+
+              if (scaler && scaler !== shell && scaler !== wrapper) {
+                mark(scaler);
+                scaler.style.setProperty('position', 'absolute', 'important');
+                scaler.style.setProperty('left', ox + 'px', 'important');
+                scaler.style.setProperty('top', oy + 'px', 'important');
+                scaler.style.setProperty('width', DESIGN_W + 'px', 'important');
+                scaler.style.setProperty('height', DESIGN_H + 'px', 'important');
+                scaler.style.setProperty('max-width', 'none', 'important');
+                scaler.style.setProperty('max-height', 'none', 'important');
+                scaler.style.setProperty('margin', '0', 'important');
+                scaler.style.setProperty('transform', 'scale(' + scale + ')', 'important');
+                scaler.style.setProperty('-webkit-transform', 'scale(' + scale + ')', 'important');
+                scaler.style.setProperty('transform-origin', 'top left', 'important');
+                scaler.style.setProperty('-webkit-transform-origin', 'top left', 'important');
+              }
+
+              mark(frame);
+              frame.style.setProperty('display', 'block', 'important');
+              frame.style.setProperty('visibility', 'visible', 'important');
+              frame.style.setProperty('opacity', '1', 'important');
+              frame.style.setProperty('position', 'absolute', 'important');
+              frame.style.setProperty('top', '0', 'important');
+              frame.style.setProperty('left', '0', 'important');
+              frame.style.setProperty('width', DESIGN_W + 'px', 'important');
+              frame.style.setProperty('height', DESIGN_H + 'px', 'important');
+              frame.style.setProperty('max-width', 'none', 'important');
+              frame.style.setProperty('max-height', 'none', 'important');
+              frame.style.setProperty('margin', '0', 'important');
+              frame.style.setProperty('border', '0', 'important');
+              frame.style.setProperty('transform', 'none', 'important');
+              frame.style.setProperty('pointer-events', 'auto', 'important');
+
+              const body = document.body;
+              if (body && !body.getAttribute('data-lotus-prev-overflow')) {
+                body.setAttribute('data-lotus-prev-overflow', body.style.overflow || '');
+                body.style.overflow = 'hidden';
+              }
+              document.documentElement.setAttribute('data-lotus-crop-active', '1');
+              document.documentElement.setAttribute('data-lotus-crop-mode', 'sho001-letterbox');
+
+              const fr = frame.getBoundingClientRect();
+              const sr = shell.getBoundingClientRect();
+              return diag('letterbox', {
+                ok: fr.width > 0 && fr.height > 0,
+                src: src.slice(0, 96),
+                shellW: shellW, shellH: shellH,
+                vw: vw, vh: vh,
+                scale: scale,
+                dispW: dispW, dispH: dispH,
+                ox: ox, oy: oy,
+                shellRect: [Math.round(sr.x), Math.round(sr.y), Math.round(sr.width), Math.round(sr.height)],
+                iframeRect: [Math.round(fr.x), Math.round(fr.y), Math.round(fr.width), Math.round(fr.height)],
+                mode: 'sho001-letterbox'
+              });
+            })()
+            """);
+
+        var json = UnwrapJsonResult(raw);
+        var ok = false;
+        var line = "sho001-crop: (empty)";
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            var root = doc.RootElement;
+            ok = root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+            line = FormatSho001CropDiag(root);
+        }
+        catch (Exception ex)
+        {
+            line = $"sho001-crop: parse-fail raw={Truncate(raw, 200)} err={ex.Message}";
+        }
+
+        return (ok, line);
+    }
+
+    public async Task<(bool Ok, string Diagnostics)> EnsureSho001LetterboxWithDiagAsync(
+        double viewportCssWidth = 0,
+        double viewportCssHeight = 0) =>
+        await CropSho001LetterboxAsync(viewportCssWidth, viewportCssHeight);
+
+    private static string FormatSho001CropDiag(JsonElement root)
+    {
+        string G(string name) =>
+            root.TryGetProperty(name, out var p)
+                ? p.ValueKind switch
+                {
+                    JsonValueKind.Number => p.TryGetDouble(out var d) ? d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : p.ToString(),
+                    JsonValueKind.True => "true",
+                    JsonValueKind.False => "false",
+                    JsonValueKind.String => p.GetString() ?? "",
+                    JsonValueKind.Array => p.ToString(),
+                    _ => p.ToString()
+                }
+                : "?";
+
+        return
+            $"sho001-crop path={G("path")} ok={G("ok")} " +
+            $"wpf={G("wpfW")}x{G("wpfH")} jsInner={G("jsInnerW")}x{G("jsInnerH")} shellClient={G("shellW")}x{G("shellH")} " +
+            $"use={G("vw")}x{G("vh")} design={G("designW")}x{G("designH")} scale={G("scale")} " +
+            $"disp={G("dispW")}x{G("dispH")} ox={G("ox")} oy={G("oy")} " +
+            $"shellRect={G("shellRect")} iframeRect={G("iframeRect")} " +
+            $"mode={G("mode")} src={G("src")}";
+    }
+
     /// <summary>Back-compat wrapper used by MainViewModel poll maintain.</summary>
     public async Task<bool> EnsureMn102FitScaleCropAsync(double viewportCssWidth = 0, double viewportCssHeight = 0)
     {
@@ -758,7 +999,7 @@ public sealed class WebViewAutomationService
         return s.Length <= max ? s : s[..max] + "…";
     }
 
-    /// <summary>Restores styles / reparent / chrome hide from <see cref="CropGameViewAsync"/>.</summary>
+    /// <summary>Restores styles / reparent / chrome hide from crop methods.</summary>
     public async Task RestoreGameViewAsync()
     {
         await EnsureCoreAsync();

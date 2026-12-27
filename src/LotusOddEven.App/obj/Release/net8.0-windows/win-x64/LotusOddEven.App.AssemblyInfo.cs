@@ -12,11 +12,11 @@ using System.Reflection;
 
 [assembly: System.Reflection.AssemblyCompanyAttribute("LotusOddEven.App")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
-[assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.2")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0.2+76f7e097ec8b859ce9111639653a42663a791750")]
+[assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.5")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0.5+be071d74a75051fb1672e0cf697496b4db255b9a")]
 [assembly: System.Reflection.AssemblyProductAttribute("LotusOddEven.App")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LotusOddEven.App")]
-[assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.2")]
+[assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.5")]
 [assembly: System.Runtime.Versioning.TargetPlatformAttribute("Windows7.0")]
 [assembly: System.Runtime.Versioning.SupportedOSPlatformAttribute("Windows7.0")]
 

@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup Condition="'$(CustomBuildTemp)' != ''">
+    <BaseIntermediateOutputPath>$(CustomBuildTemp)\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(CustomBuildTemp)\$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

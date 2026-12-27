@@ -109,6 +109,7 @@ public partial class MainViewModel : ObservableObject
         Logs = new ObservableCollection<LogEntry>();
         SiteDomains = new ObservableCollection<string>
         {
+            "sho-001.com",
             "sho-005.com",
             "mn102.com"
         };
@@ -118,7 +119,7 @@ public partial class MainViewModel : ObservableObject
         SelectedProfile = ProfileOptions.FirstOrDefault(p => p.Name == "표준") ?? ProfileOptions.FirstOrDefault();
         LoadStepsFromSelectedProfile();
 
-        SiteDomain = "sho-005.com";
+        SiteDomain = "sho-001.com";
         AddressUrl = WebViewAutomationService.NormalizeUrl(SiteDomain);
 
         // Always-on features (UI checkboxes locked on)
@@ -639,12 +640,19 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Domain combo enabled only while bot is stopped.</summary>
     public bool IsSiteDomainEnabled => !IsBotRunning;
 
-    private bool IsMn102Site =>
-        !string.IsNullOrWhiteSpace(SiteDomain)
-        && SiteDomain.Contains("mn102", StringComparison.OrdinalIgnoreCase);
+    private bool IsMn102Site => SiteSelectors.DomainLooksLikeMn102(SiteDomain)
+        || SiteSelectors.DomainLooksLikeMn102(AddressUrl);
+
+    /// <summary>sho-001 / sho-005 Vue mini-game sites.</summary>
+    private bool IsVueShoSite => SiteSelectors.DomainLooksLikeVueSho(SiteDomain)
+        || SiteSelectors.DomainLooksLikeVueSho(AddressUrl);
+
+    /// <summary>Resolved at [시작]: Vue sho domain or live DOM (.mini-game-frame).</summary>
+    private bool _vueShoActive;
 
     private DateTime _lastMn102ShoeOverlayRefresh = DateTime.MinValue;
     private DateTime _lastMn102CropMaintain = DateTime.MinValue;
+    private DateTime _lastSho001CropMaintain = DateTime.MinValue;
     private string? _lastMn102CropDiagKey;
 
     partial void OnIsBotRunningChanged(bool value)
@@ -761,9 +769,30 @@ public partial class MainViewModel : ObservableObject
         _lastOpenMissingLog = DateTime.MinValue;
         _lastMn102CropDiagKey = null;
         var (cssW, cssH) = _automation.GetViewportCssSize();
+        _vueShoActive = false;
+        SiteCropKind cropKind;
         if (IsMn102Site)
+        {
+            cropKind = SiteCropKind.Mn102Letterbox;
             AddLog($"mn102 크롭 시작 wpf={cssW:0}x{cssH:0}", "디버그", showInUi: false);
-        _stateMachine.Start(IsMn102Site, cssW, cssH);
+        }
+        else
+        {
+            var vueShoDom = false;
+            try { vueShoDom = await _automation.HasSho001LayoutAsync(); }
+            catch { /* page may not be ready */ }
+            _vueShoActive = IsVueShoSite || vueShoDom;
+            if (_vueShoActive)
+            {
+                cropKind = SiteCropKind.Sho001Letterbox;
+                AddLog($"sho Vue 크롭 시작 wpf={cssW:0}x{cssH:0}", "디버그", showInUi: false);
+            }
+            else
+            {
+                cropKind = SiteCropKind.Sho005Nested;
+            }
+        }
+        _stateMachine.Start(cropKind, cssW, cssH);
         _pollTimer.Start();
         if (!_live.HasRecentGamePush(TimeSpan.FromSeconds(15)))
             AddLog("게임 프레임 대기 중 — 로터스홀짝 진입 후 새로고침하세요.", "경고");
@@ -794,6 +823,7 @@ public partial class MainViewModel : ObservableObject
         ResetShuffleConfirmGate("정지");
         if (IsMn102Site)
             _live.SetShoeWantRounds(Array.Empty<int>());
+        _vueShoActive = false;
         PhaseText = BotState.Standby.ToString();
         AddLog("정지", "운영");
     }
@@ -859,6 +889,14 @@ public partial class MainViewModel : ObservableObject
             raw = await _automation.GetTextAsync(SiteSelectors.BalanceAmountMn102);
             if (!string.IsNullOrWhiteSpace(raw) && !logOnlyOnChange)
                 AddLog($"보유금 mn102 money-color 사용: '{raw}'", "디버그", showInUi: false);
+        }
+
+        // sho-001 / sho-005 Vue header money. span.mb_point exists but is empty.
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            raw = await _automation.GetTextAsync(SiteSelectors.BalanceAmountSho001);
+            if (!string.IsNullOrWhiteSpace(raw) && !logOnlyOnChange)
+                AddLog($"보유금 sho Vue 헤더 사용: '{raw}'", "디버그", showInUi: false);
         }
 
         if (string.IsNullOrWhiteSpace(raw))
@@ -1232,7 +1270,7 @@ public partial class MainViewModel : ObservableObject
             if (snap.RoundId is int rid)
                 CurrentRoundId = rid;
 
-            // mn102 only: Vue/resize가 크롭·로드맵 테두리를 덮어씀 → 주기 재적용 (sho-005 미실행)
+            // mn102 / sho Vue: resize가 크롭을 덮어씀 → 주기 재적용
             if (IsMn102Site)
             {
                 if ((DateTime.UtcNow - _lastMn102CropMaintain).TotalSeconds >= 1.5)
@@ -1255,6 +1293,23 @@ public partial class MainViewModel : ObservableObject
                 {
                     _lastMn102ShoeOverlayRefresh = DateTime.UtcNow;
                     _ = RefreshShoeOverlayAsync();
+                }
+            }
+            else if (_vueShoActive)
+            {
+                if ((DateTime.UtcNow - _lastSho001CropMaintain).TotalSeconds >= 1.5)
+                {
+                    _lastSho001CropMaintain = DateTime.UtcNow;
+                    try
+                    {
+                        var (cssW, cssH) = _automation.GetViewportCssSize();
+                        var (ok, diag) = await _automation.EnsureSho001LetterboxWithDiagAsync(cssW, cssH);
+                        OnMn102CropDiagnostics(diag + (ok ? "" : " okFlag=false"));
+                    }
+                    catch (Exception ex)
+                    {
+                        AddLog($"sho Vue 크롭 유지 오류: {ex.Message}", "디버그", showInUi: false);
+                    }
                 }
             }
 
@@ -1452,7 +1507,9 @@ public partial class MainViewModel : ObservableObject
                     else
                     {
                         var placed = await _live.PlaceBetAsync(
-                            decision.Side.Value, decision.Amount, mn102Flow: IsMn102Site);
+                            decision.Side.Value, decision.Amount,
+                            mn102Flow: IsMn102Site,
+                            sho001Flow: _vueShoActive);
                         if (placed.Placed)
                         {
                             _engine.ConfirmBetPlaced();
@@ -2053,7 +2110,9 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// sho-005: <c>span.divd</c>. mn102: <c>.items-ratio-color-ratio</c> beside the bet title.
+    /// mn102: <c>.items-ratio-color-ratio</c>.
+    /// sho-001 / sho-005 Vue: <c>.mini-betting-button__dividend</c> on the matching side chip.
+    /// Legacy sho-005: <c>span.divd</c>.
     /// Falls back to 2.00 when the page value cannot be read.
     /// </summary>
     private async Task<decimal> ReadVirtualOddsAsync(BetSide side)
@@ -2062,7 +2121,9 @@ public partial class MainViewModel : ObservableObject
         {
             var raw = IsMn102Site
                 ? await ReadMn102OddsTextAsync(side)
-                : await ReadSho005OddsTextAsync();
+                : _vueShoActive || IsVueShoSite
+                    ? await ReadSho001OddsTextAsync(side)
+                    : await ReadSho005OddsTextAsync();
             if (TryReadOdds(raw, out var odds))
                 return odds;
         }
@@ -2121,6 +2182,36 @@ public partial class MainViewModel : ObservableObject
                   const ratio = box && box.querySelector('.items-ratio-color-ratio');
                   if (ratio) return (ratio.textContent || '').trim();
                 }
+              }
+              return '';
+            })()
+            """);
+    }
+
+    private async Task<string> ReadSho001OddsTextAsync(BetSide side)
+    {
+        var label = side switch
+        {
+            BetSide.Under => "언더",
+            BetSide.Over => "오버",
+            BetSide.Red => "레드",
+            BetSide.Black => "블랙",
+            _ => ""
+        };
+        if (string.IsNullOrEmpty(label))
+            return "";
+
+        return await _automation.EvalTextAsync($$"""
+            (() => {
+              const want = '{{label}}';
+              const chips = document.querySelectorAll('.mini-betting-button__chip');
+              for (const chip of chips) {
+                const text = ((chip.getAttribute('data-label') || chip.textContent || '') + '')
+                  .replace(/\s+/g, '').trim();
+                if (text !== want) continue;
+                const btn = chip.closest('button.mini-betting-button') || chip.closest('button');
+                const odds = btn && btn.querySelector('.mini-betting-button__dividend');
+                if (odds) return (odds.textContent || '').trim();
               }
               return '';
             })()

@@ -28,14 +28,16 @@ public sealed class AppUpdateService
             return (false, "", new List<AppUpdateFile>());
 
         var local = AppServerClient.GetLocalVersion();
-        // Biking: if serverVersion < localVersion (string compare) → skip
-        if (string.CompareOrdinal(version, local) < 0)
+        if (IsOlder(version, local))
             return (false, version, new List<AppUpdateFile>());
 
         var baseDir = AppContext.BaseDirectory;
         var outdated = new List<AppUpdateFile>();
         foreach (var (relPath, md5) in files)
         {
+            if (IsExcludedFromUpdate(relPath))
+                continue;
+
             var normalized = relPath.Replace('/', Path.DirectorySeparatorChar);
             var full = Path.Combine(baseDir, normalized);
             if (FileMd5Matches(full, md5))
@@ -126,6 +128,17 @@ public sealed class AppUpdateService
         }
         catch { /* ignore */ }
     }
+
+    /// <summary>Numeric compare so 1.0.0.10 ranks above 1.0.0.9; falls back to string compare for non-numeric versions.</summary>
+    private static bool IsOlder(string server, string local) =>
+        Version.TryParse(server, out var s) && Version.TryParse(local, out var l)
+            ? s < l
+            : string.CompareOrdinal(server, local) < 0;
+
+    /// <summary>User data rewritten at runtime; updating it would loop forever and overwrite user state.</summary>
+    private static bool IsExcludedFromUpdate(string relPath) =>
+        relPath.StartsWith("appdata/", StringComparison.OrdinalIgnoreCase)
+        || relPath.StartsWith("LotusOddEven.App.exe.WebView2/", StringComparison.OrdinalIgnoreCase);
 
     private static bool FileMd5Matches(string path, string expectedMd5)
     {

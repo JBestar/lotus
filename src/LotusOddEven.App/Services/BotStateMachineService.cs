@@ -12,7 +12,7 @@ public sealed class BotStateMachineService
     private readonly WebViewAutomationService _web;
     private CancellationTokenSource? _cts;
     private Task? _loop;
-    private bool _mn102Letterbox;
+    private SiteCropKind _cropKind;
     private double _cssW;
     private double _cssH;
 
@@ -27,7 +27,7 @@ public sealed class BotStateMachineService
     public event Action<BotState>? StateChanged;
     public event Action? CompletedOrStopped;
 
-    /// <summary>Raised with mn102 crop diagnostics (file log on MainViewModel).</summary>
+    /// <summary>Raised with letterbox crop diagnostics (file log on MainViewModel).</summary>
     public event Action<string>? CropDiagnostics;
 
     public bool IsRunning => _cts is { IsCancellationRequested: false } && _loop is { IsCompleted: false };
@@ -36,13 +36,12 @@ public sealed class BotStateMachineService
     /// Starts Running: crop game view and enter the monitor loop.
     /// Caller must already be on the Lotus Odd/Even page.
     /// </summary>
-    /// <param name="mn102Letterbox">When true, use mn102-only letterbox crop (never sho-005 fillParent).</param>
-    public void Start(bool mn102Letterbox = false, double viewportCssWidth = 0, double viewportCssHeight = 0)
+    public void Start(SiteCropKind cropKind, double viewportCssWidth = 0, double viewportCssHeight = 0)
     {
         if (IsRunning)
             return;
 
-        _mn102Letterbox = mn102Letterbox;
+        _cropKind = cropKind;
         _cssW = viewportCssWidth;
         _cssH = viewportCssHeight;
 
@@ -85,7 +84,7 @@ public sealed class BotStateMachineService
 
             SetState(BotState.Running, "자동 시작 — 게임 화면 크롭");
 
-            if (_mn102Letterbox)
+            if (_cropKind == SiteCropKind.Mn102Letterbox)
             {
                 var (ok, diag) = await _web.CropMn102LetterboxAsync(_cssW, _cssH);
                 try { CropDiagnostics?.Invoke(diag); } catch { /* ignore */ }
@@ -93,6 +92,15 @@ public sealed class BotStateMachineService
                     Emit(BotState.Running, "크롭 완료: mn102 letterbox (1200x674 중앙)");
                 else
                     Emit(BotState.Running, "크롭 실패 — mn102 stream_frm letterbox");
+            }
+            else if (_cropKind == SiteCropKind.Sho001Letterbox)
+            {
+                var (ok, diag) = await _web.CropSho001LetterboxAsync(_cssW, _cssH);
+                try { CropDiagnostics?.Invoke(diag); } catch { /* ignore */ }
+                if (ok)
+                    Emit(BotState.Running, "크롭 완료: sho Vue letterbox (1024x558 중앙)");
+                else
+                    Emit(BotState.Running, "크롭 실패 — .mini-game-frame / iframe 체인을 확인하세요.");
             }
             else
             {

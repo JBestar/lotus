@@ -64,13 +64,12 @@ public partial class App : Application
         main.Show();
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         try
         {
             AppServer?.StopKeepAlive();
-            if (AppServer is not null)
-                await AppServer.LogoutAsync();
+            AppServer?.LogoutAsync().Wait(TimeSpan.FromSeconds(3));
             AppServer?.Dispose();
         }
         catch { /* ignore */ }

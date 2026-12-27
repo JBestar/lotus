@@ -5,7 +5,7 @@
   },
   "projects": {
     "E:\\Lotus\\src\\LotusOddEven.App\\LotusOddEven.App.csproj": {
-      "version": "1.0.0.3",
+      "version": "1.0.0.5",
       "restore": {
         "projectUniqueName": "E:\\Lotus\\src\\LotusOddEven.App\\LotusOddEven.App.csproj",
         "projectName": "LotusOddEven.App",
@@ -85,7 +85,7 @@
               "privateAssets": "none"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json"
         }
       }
     },
@@ -159,7 +159,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json"
         }
       }
     }

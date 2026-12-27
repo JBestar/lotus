@@ -311,11 +311,12 @@ public sealed class LiveGameService
         // 사이트 통보(쪽지/마일리지 등) 포함 — OnLiveServiceLog에서 「메시지」로 분류
         EmitLog("INFO", $"[다이얼로그/{kind}] {message}");
 
-        // sho-005 alert 경로 전용. mn102는 Element UI 폴링만 사용 (_betDialogTcs == null).
+        // sho-005 / sho-001 alert 경로. mn102는 Element UI 폴링만 사용 (_betDialogTcs == null).
         if (!kind.Equals("alert", StringComparison.OrdinalIgnoreCase))
             return;
 
-        var success = message.Contains("베팅이 정상적으로 되었습니다", StringComparison.Ordinal)
+        var success = IsSho001BetSuccessText(message)
+            || message.Contains("베팅이 정상적으로 되었습니다", StringComparison.Ordinal)
             || message.Contains("베팅이 완료", StringComparison.Ordinal)
             || message.Contains("정상적으로 베팅", StringComparison.Ordinal);
         var tcs = _betDialogTcs;
@@ -326,7 +327,8 @@ public sealed class LiveGameService
 
         // 베팅 대기 중에도 비베팅 통보(쪽지/마일리지 등)는 TCS를 완료하지 않음
         var isBetRelated = success
-            || message.Contains("베팅", StringComparison.Ordinal);
+            || message.Contains("베팅", StringComparison.Ordinal)
+            || message.Contains("배팅", StringComparison.Ordinal);
         if (!isBetRelated)
             return;
 
@@ -586,9 +588,17 @@ public sealed class LiveGameService
 
     /// <param name="mn102Flow">
     /// true = mn102 Element UI (확인박스→승인→notification).
-    /// false = sho-005 alert 경로만 (기존 동작 유지).
+    /// false = sho Vue / legacy sho-005 parent betting UI.
     /// </param>
-    public async Task<BetPlaceResult> PlaceBetAsync(BetSide side, int amount, bool mn102Flow = false)
+    /// <param name="sho001Flow">
+    /// true = sho-001 / sho-005 Vue mini-betting-button → slip input → 배팅하기.
+    /// Ignored when <paramref name="mn102Flow"/> is true.
+    /// </param>
+    public async Task<BetPlaceResult> PlaceBetAsync(
+        BetSide side,
+        int amount,
+        bool mn102Flow = false,
+        bool sho001Flow = false)
     {
         _captureBetReject = true;
         _betRejectText = null;
@@ -596,7 +606,9 @@ public sealed class LiveGameService
         {
             var placed = mn102Flow
                 ? await PlaceBetMn102Async(side, amount)
-                : await PlaceBetSho005Async(side, amount);
+                : sho001Flow
+                    ? await PlaceBetSho001Async(side, amount)
+                    : await PlaceBetSho005Async(side, amount);
             var message = _betRejectText?.Trim() ?? "";
             var below = !placed && message.Contains("최소", StringComparison.Ordinal);
             return new BetPlaceResult(placed, below, message);
@@ -863,6 +875,516 @@ public sealed class LiveGameService
     }
 
     /// <summary>
+    /// sho-001 / sho-005 Vue: .mini-betting-button (레드/블랙/오버/언더) → .slip-summary__input → .slip-actions__bet.
+    /// Confirms from the site popup that appears after submit (no confirm button; auto-dismiss),
+    /// then balance drop / slip reset. Does not scan always-visible slip labels.
+    /// </summary>
+    public async Task<bool> PlaceBetSho001Async(BetSide side, int amount)
+    {
+        await EnsureReadyAsync();
+        _betDialogTcs = null;
+
+        var label = side switch
+        {
+            BetSide.Under => "언더",
+            BetSide.Over => "오버",
+            BetSide.Red => "레드",
+            BetSide.Black => "블랙",
+            _ => ""
+        };
+        if (string.IsNullOrEmpty(label))
+        {
+            EmitLog("WARN", "sho-001 베팅: 지원하지 않는 사이드");
+            return false;
+        }
+
+        var pickScript = $$"""
+            (() => {
+              function dispatchClick(el) {
+                const opts = { bubbles: true, cancelable: true, view: window };
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+              }
+              const want = '{{label}}';
+              const chips = document.querySelectorAll('.mini-betting-button__chip');
+              for (const chip of chips) {
+                const text = ((chip.getAttribute('data-label') || chip.textContent || '') + '')
+                  .replace(/\s+/g, '').trim();
+                if (text !== want) continue;
+                const btn = chip.closest('button.mini-betting-button') || chip.closest('button');
+                if (!btn) continue;
+                dispatchClick(btn);
+                return 'ok';
+              }
+              return 'no-zone';
+            })()
+            """;
+
+        var pickRaw = await _webView!.CoreWebView2.ExecuteScriptAsync(pickScript);
+        var pick = UnwrapJsonString(pickRaw) ?? pickRaw;
+        if (!pick.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            EmitLog("WARN", $"sho-001 베팅 사이드 선택 실패: {pick}");
+            return false;
+        }
+
+        await Task.Delay(120);
+
+        var setPriceScript = $$"""
+            (() => {
+              const price = document.querySelector('.default-layout__aside input.slip-summary__input')
+                || document.querySelector('input.slip-summary__input');
+              if (!price) return 'no-price';
+              price.focus();
+              const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+              const v = String({{amount}});
+              if (desc && desc.set) desc.set.call(price, v);
+              else price.value = v;
+              price.dispatchEvent(new Event('input', { bubbles: true }));
+              price.dispatchEvent(new Event('keyup', { bubbles: true }));
+              price.dispatchEvent(new Event('change', { bubbles: true }));
+              return 'ok';
+            })()
+            """;
+
+        var setRaw = await _webView.CoreWebView2.ExecuteScriptAsync(setPriceScript);
+        var setResult = UnwrapJsonString(setRaw) ?? setRaw;
+        if (!setResult.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            EmitLog("WARN", $"sho-001 베팅금액 입력 실패: {setResult}");
+            return false;
+        }
+
+        var enabled = false;
+        for (var i = 0; i < 15; i++)
+        {
+            var readyRaw = await _webView.CoreWebView2.ExecuteScriptAsync("""
+                (() => {
+                  const btn = document.querySelector('.default-layout__aside button.slip-actions__bet')
+                    || document.querySelector('button.slip-actions__bet');
+                  if (!btn) return 'no-submit';
+                  if (btn.disabled || btn.classList.contains('is-disabled')) return 'disabled';
+                  return 'ok';
+                })()
+                """);
+            var ready = UnwrapJsonString(readyRaw) ?? readyRaw;
+            if (ready.Contains("ok", StringComparison.OrdinalIgnoreCase))
+            {
+                enabled = true;
+                break;
+            }
+            await Task.Delay(80);
+        }
+        if (!enabled)
+        {
+            EmitLog("WARN", "sho-001 베팅하기 버튼이 활성화되지 않았습니다.");
+            return false;
+        }
+
+        var beforeBalance = await ReadSho001BalanceAsync();
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _betDialogTcs = tcs;
+        await ArmSho001BetWatchAsync();
+
+        const string clickSubmitScript = """
+            (() => {
+              function dispatchClick(el) {
+                const opts = { bubbles: true, cancelable: true, view: window };
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+              }
+              const submit = document.querySelector('.default-layout__aside button.slip-actions__bet')
+                || document.querySelector('button.slip-actions__bet');
+              if (!submit) return 'no-submit';
+              if (submit.disabled || submit.classList.contains('is-disabled')) return 'disabled';
+              dispatchClick(submit);
+              return 'ok';
+            })()
+            """;
+
+        var clickRaw = await _webView.CoreWebView2.ExecuteScriptAsync(clickSubmitScript);
+        var clickResult = UnwrapJsonString(clickRaw) ?? clickRaw;
+        if (!clickResult.Contains("ok", StringComparison.OrdinalIgnoreCase))
+        {
+            await DisarmSho001BetWatchAsync();
+            _betDialogTcs = null;
+            EmitLog("WARN", $"sho-001 베팅하기 클릭 실패: {clickResult}");
+            return false;
+        }
+
+        var seenNotes = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (tcs.Task.IsCompleted)
+                    return await tcs.Task;
+
+                var poll = await PollSho001BetWatchAsync();
+                if (poll.StartsWith("min:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var notice = poll[4..].Trim();
+                    NoteBetReject(notice);
+                    EmitSho001BetNotice(notice);
+                    EmitLog("WARN", $"sho-001 베팅 최소금액 미달: {notice}");
+                    return false;
+                }
+                if (poll.StartsWith("fail:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var notice = poll[5..].Trim();
+                    EmitSho001BetNotice(notice);
+                    EmitLog("WARN", $"sho-001 베팅 실패 문구 확인: {notice}");
+                    return false;
+                }
+                if (poll.StartsWith("success:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var notice = poll[8..].Trim();
+                    EmitSho001BetNotice(notice);
+                    EmitLog("INFO", $"sho-001 베팅 성공 확인 (팝업 {notice})");
+                    return true;
+                }
+                if (poll.StartsWith("note:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var notice = poll[5..].Trim();
+                    if (seenNotes.Add(notice))
+                        EmitSho001BetNotice(notice);
+                }
+                else if (poll.Equals("slip-reset", StringComparison.OrdinalIgnoreCase))
+                {
+                    EmitLog("INFO", "sho-001 베팅 성공 확인 (slip-reset)");
+                    return true;
+                }
+
+                var afterBalance = await ReadSho001BalanceAsync();
+                if (beforeBalance is decimal before && afterBalance is decimal after
+                    && after <= before - amount)
+                {
+                    EmitLog("INFO", $"sho-001 베팅 성공 확인 (잔액 {before:N0} → {after:N0})");
+                    return true;
+                }
+
+                await Task.Delay(120);
+            }
+
+            tcs.TrySetResult(false);
+            EmitLog("WARN", "sho-001 베팅 확인 타임아웃 — 성공 미확인");
+            return false;
+        }
+        finally
+        {
+            if (ReferenceEquals(_betDialogTcs, tcs))
+                _betDialogTcs = null;
+            await DisarmSho001BetWatchAsync();
+        }
+    }
+
+    private async Task ArmSho001BetWatchAsync()
+    {
+        try
+        {
+            await ExecuteSho001BetWatchScriptAsync(Sho001BetWatchArmScript);
+        }
+        catch
+        {
+            // Observer is best-effort; poll still reads visible popups.
+        }
+    }
+
+    private async Task DisarmSho001BetWatchAsync()
+    {
+        try
+        {
+            await ExecuteSho001BetWatchScriptAsync(Sho001BetWatchDisarmScript);
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private async Task<string> PollSho001BetWatchAsync()
+    {
+        try
+        {
+            var raw = await ExecuteSho001BetWatchScriptAsync(Sho001BetWatchPollScript);
+            if (string.IsNullOrWhiteSpace(raw))
+                return "wait";
+            return UnwrapJsonString(raw) ?? raw;
+        }
+        catch
+        {
+            return "wait";
+        }
+    }
+
+    private async Task<string?> ExecuteSho001BetWatchScriptAsync(string script)
+    {
+        if (_webView?.CoreWebView2 is null)
+            return null;
+
+        string? top = null;
+        try
+        {
+            top = await _webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+            // top doc may be mid-navigation
+        }
+
+        var topText = UnwrapJsonString(top ?? "") ?? top;
+        if (IsSho001BetWatchHit(topText))
+            return top;
+
+        foreach (var frame in _messageFrames.ToArray())
+        {
+            try
+            {
+                if (frame.IsDestroyed() != 0)
+                    continue;
+                var raw = await frame.ExecuteScriptAsync(script);
+                var text = UnwrapJsonString(raw) ?? raw;
+                if (IsSho001BetWatchHit(text))
+                    return raw;
+            }
+            catch
+            {
+                // frame not ready / cross-origin
+            }
+        }
+
+        return top;
+    }
+
+    private static bool IsSho001BetWatchHit(string? text) =>
+        !string.IsNullOrWhiteSpace(text)
+        && (text.StartsWith("min:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("fail:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("success:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("note:", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("slip-reset", StringComparison.OrdinalIgnoreCase));
+
+    private void EmitSho001BetNotice(string notice)
+    {
+        if (string.IsNullOrWhiteSpace(notice))
+            return;
+        EmitLog("INFO", $"[사이트통보] {notice.Trim()}");
+    }
+
+    private static bool IsSho001BetSuccessText(string message) =>
+        message.Contains("배팅이 정상", StringComparison.Ordinal)
+        || message.Contains("베팅이 정상", StringComparison.Ordinal)
+        || message.Contains("배팅이 완료", StringComparison.Ordinal)
+        || message.Contains("베팅이 완료", StringComparison.Ordinal)
+        || message.Contains("정상적으로 배팅", StringComparison.Ordinal)
+        || message.Contains("정상적으로 베팅", StringComparison.Ordinal)
+        || message.Contains("배팅 완료", StringComparison.Ordinal)
+        || message.Contains("베팅 완료", StringComparison.Ordinal)
+        || message.Contains("배팅성공", StringComparison.Ordinal)
+        || message.Contains("베팅성공", StringComparison.Ordinal)
+        || message.Contains("배팅이 성공", StringComparison.Ordinal)
+        || message.Contains("베팅이 성공", StringComparison.Ordinal);
+
+    private async Task<decimal?> ReadSho001BalanceAsync()
+    {
+        try
+        {
+            var raw = await _webView!.CoreWebView2.ExecuteScriptAsync("""
+                (() => {
+                  const el = document.querySelector('.app-header-user-bar__money');
+                  return el ? (el.textContent || '').trim() : '';
+                })()
+                """);
+            var text = UnwrapJsonString(raw) ?? raw ?? "";
+            var digits = new string(text.Where(c => char.IsDigit(c)).ToArray());
+            if (decimal.TryParse(digits, out var n))
+                return n;
+        }
+        catch
+        {
+            // ignore
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Snapshot existing overlays, then record newly appeared sho-001 bet popups.
+    /// Popup has no confirm button and disappears on its own.
+    /// </summary>
+    private const string Sho001BetWatchArmScript = """
+(() => {
+  function isVisible(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  }
+  function nodeText(el) {
+    return ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  }
+  function looksLikePopup(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const role = String(el.getAttribute('role') || '').toLowerCase();
+    if (role === 'alert' || role === 'status' || role === 'dialog' || el.hasAttribute('aria-live'))
+      return true;
+    const cls = String(el.className || '');
+    if (/toast|modal|popup|alert|notify|snack|dialog|overlay|notice|msgbox|message-box/i.test(cls))
+      return true;
+    const st = getComputedStyle(el);
+    const z = parseInt(st.zIndex, 10);
+    return (st.position === 'fixed' || st.position === 'sticky') && !isNaN(z) && z >= 100;
+  }
+  function collectVisiblePopupTexts() {
+    const out = [];
+    const seen = new Set();
+    document.querySelectorAll('body *').forEach(el => {
+      if (!looksLikePopup(el) || !isVisible(el)) return;
+      if (el.parentElement && looksLikePopup(el.parentElement) && isVisible(el.parentElement)) return;
+      const t = nodeText(el);
+      if (!t || t.length > 240 || seen.has(t)) return;
+      seen.add(t);
+      out.push(t);
+    });
+    return out;
+  }
+  function interesting(text) {
+    return /배팅|베팅|최소|잔액|성공|실패|완료|마감|불가|부족/.test(String(text || ''));
+  }
+  function pushNote(text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length < 4 || t.length > 240 || !interesting(t)) return;
+    if (!window.__lotusSho001BetNotes) window.__lotusSho001BetNotes = [];
+    if (window.__lotusSho001BetNotes.indexOf(t) >= 0) return;
+    window.__lotusSho001BetNotes.push(t);
+  }
+
+  window.__lotusSho001BetBaseline = collectVisiblePopupTexts();
+  window.__lotusSho001BetNotes = [];
+  if (window.__lotusSho001BetObs) {
+    try { window.__lotusSho001BetObs.disconnect(); } catch (_) {}
+  }
+  window.__lotusSho001BetObs = new MutationObserver(muts => {
+    for (const m of muts) {
+      if (m.type === 'childList') {
+        m.addedNodes.forEach(n => {
+          if (n.nodeType !== 1) return;
+          pushNote(nodeText(n));
+          if (!n.querySelectorAll) return;
+          n.querySelectorAll('*').forEach(ch => {
+            if (looksLikePopup(ch)) pushNote(nodeText(ch));
+          });
+        });
+      } else {
+        const el = m.target && m.target.nodeType === 1 ? m.target : (m.target && m.target.parentElement);
+        if (!el) continue;
+        const root = (el.closest && el.closest('[role="alert"],[role="status"],[role="dialog"],[aria-live],[class*="toast"],[class*="modal"],[class*="popup"],[class*="alert"],[class*="notify"],[class*="snack"],[class*="dialog"],[class*="overlay"]')) || el;
+        if (root && (looksLikePopup(root) || interesting(nodeText(root))))
+          pushNote(nodeText(root));
+      }
+    }
+  });
+  window.__lotusSho001BetObs.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['class', 'style', 'hidden']
+  });
+  return 'armed';
+})()
+""";
+
+    private const string Sho001BetWatchPollScript = """
+(() => {
+  function isVisible(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  }
+  function nodeText(el) {
+    return ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  }
+  function looksLikePopup(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const role = String(el.getAttribute('role') || '').toLowerCase();
+    if (role === 'alert' || role === 'status' || role === 'dialog' || el.hasAttribute('aria-live'))
+      return true;
+    const cls = String(el.className || '');
+    if (/toast|modal|popup|alert|notify|snack|dialog|overlay|notice|msgbox|message-box/i.test(cls))
+      return true;
+    const st = getComputedStyle(el);
+    const z = parseInt(st.zIndex, 10);
+    return (st.position === 'fixed' || st.position === 'sticky') && !isNaN(z) && z >= 100;
+  }
+  function classify(text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    const bet = /배팅|베팅/.test(t);
+    if (/최소/.test(t) && (bet || /금액/.test(t))) return 'min';
+    if (bet && /(정상|완료|성공|접수|처리되었|반영되었)/.test(t)) return 'success';
+    if ((bet && /(실패|불가|마감|취소|오류|초과)/.test(t)) || /잔액이 부족|금액이 부족|보유.{0,6}부족/.test(t))
+      return 'fail';
+    if (/배팅|베팅|최소|잔액|성공|실패|완료/.test(t)) return 'note';
+    return '';
+  }
+
+  const baseline = new Set(window.__lotusSho001BetBaseline || []);
+  const fresh = [];
+  const seen = new Set();
+  function addFresh(text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 240 || baseline.has(t) || seen.has(t)) return;
+    seen.add(t);
+    fresh.push(t);
+  }
+  (window.__lotusSho001BetNotes || []).forEach(addFresh);
+  document.querySelectorAll('body *').forEach(el => {
+    if (!looksLikePopup(el) || !isVisible(el)) return;
+    if (el.parentElement && looksLikePopup(el.parentElement) && isVisible(el.parentElement)) return;
+    addFresh(nodeText(el));
+  });
+
+  let note = '';
+  for (const t of fresh) {
+    const kind = classify(t);
+    if (kind === 'min') return 'min:' + t;
+    if (kind === 'fail') return 'fail:' + t;
+    if (kind === 'success') return 'success:' + t;
+    if (kind === 'note' && !note) note = t;
+  }
+  if (note) return 'note:' + note;
+
+  const btn = document.querySelector('.default-layout__aside button.slip-actions__bet')
+    || document.querySelector('button.slip-actions__bet');
+  const input = document.querySelector('.default-layout__aside input.slip-summary__input')
+    || document.querySelector('input.slip-summary__input');
+  const disabled = !!(btn && (btn.disabled || btn.classList.contains('is-disabled')));
+  const empty = !input || !String(input.value || '').trim() || String(input.value).trim() === '0';
+  if (disabled && empty) return 'slip-reset';
+  return 'wait';
+})()
+""";
+
+    private const string Sho001BetWatchDisarmScript = """
+(() => {
+  try {
+    if (window.__lotusSho001BetObs) window.__lotusSho001BetObs.disconnect();
+  } catch (_) {}
+  window.__lotusSho001BetObs = null;
+  window.__lotusSho001BetNotes = [];
+  window.__lotusSho001BetBaseline = [];
+  return 'disarmed';
+})()
+""";
+
+    /// <summary>
     /// mn102: poll for el-message-box (승인), then el-notification (승인성공/승인실패).
     /// </summary>
     private async Task<bool> CompleteMn102BetUiAsync(TimeSpan timeout)
@@ -1028,8 +1550,9 @@ public sealed class LiveGameService
             var raw = await _webView!.CoreWebView2.ExecuteScriptAsync("""
                 (() => {
                   const lock = document.querySelector('.betting_lock');
-                  const locked = !!(lock && getComputedStyle(lock).display !== 'none');
+                  let locked = !!(lock && getComputedStyle(lock).display !== 'none');
                   // sho-005: #countdown / #round — mn102: .close-timer / .turn-value
+                  // sho-001: .mini-round-info 마감 / 회차
                   const cd = document.querySelector('#countdown')
                     || document.querySelector('.close-timer');
                   const round = document.querySelector('#round')
@@ -1044,6 +1567,26 @@ public sealed class LiveGameService
                   if (round) {
                     const n = (round.textContent || '').replace(/\D/g,'');
                     if (n) parentRound = parseInt(n,10);
+                  }
+                  const sho001 = document.querySelector('.mini-round-info');
+                  if (sho001) {
+                    const cells = sho001.querySelectorAll('.mini-round-info__cell');
+                    cells.forEach(cell => {
+                      const label = ((cell.querySelector('.mini-round-info__label') || {}).textContent || '').trim();
+                      const value = ((cell.querySelector('.mini-round-info__value') || cell).textContent || '').trim();
+                      if (label.indexOf('마감') >= 0) {
+                        const m = value.match(/(\d+)\s*:\s*(\d+)/);
+                        if (m) parentSec = parseInt(m[1],10)*60 + parseInt(m[2],10);
+                      }
+                      if (label.indexOf('회차') >= 0) {
+                        const n = value.replace(/\D/g,'');
+                        if (n) parentRound = parseInt(n,10);
+                      }
+                    });
+                    const betBtn = document.querySelector('.default-layout__aside button.slip-actions__bet')
+                      || document.querySelector('button.slip-actions__bet');
+                    if (parentSec === 0) locked = true;
+                    if (betBtn && betBtn.disabled && parentSec !== null && parentSec < 5) locked = true;
                   }
                   return JSON.stringify({ locked, parentSec, parentRound });
                 })()

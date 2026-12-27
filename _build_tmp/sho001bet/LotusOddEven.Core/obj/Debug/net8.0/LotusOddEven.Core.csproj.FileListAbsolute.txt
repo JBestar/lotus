@@ -1,0 +1,14 @@
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\bin\Debug\net8.0\LotusOddEven.Core.deps.json
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\bin\Debug\net8.0\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\bin\Debug\net8.0\LotusOddEven.Core.pdb
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.csproj.AssemblyReference.cache
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.GeneratedMSBuildEditorConfig.editorconfig
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.AssemblyInfoInputs.cache
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.AssemblyInfo.cs
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.csproj.CoreCompileInputs.cache
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.sourcelink.json
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\refint\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOddEven.Core.pdb
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\ref\LotusOddEven.Core.dll
+E:\Lotus\_build_tmp\sho001bet\LotusOddEven.Core\obj\Debug\net8.0\LotusOdd.DC3CE24F.Up2Date
